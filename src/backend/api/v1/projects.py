@@ -1,4 +1,4 @@
-"""Code Lab 2.0 multi-project workspace, file CRUD, isolated execution, Git, import & AI routes."""
+"""DevSim Code Lab multi-project workspace, file CRUD, isolated execution, Git, import & AI routes."""
 
 import base64
 from datetime import datetime, timezone
@@ -47,7 +47,7 @@ from src.backend.services.sandbox_runner import (
     normalize_project_path,
 )
 
-router = APIRouter(tags=["code lab 2.0"])
+router = APIRouter(tags=["code lab"])
 
 TEMPLATES: dict[str, dict[str, str]] = {
     "python-api": {
@@ -80,8 +80,109 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "package.json": '{\n  "name": "devsim-node-starter",\n  "type": "module",\n  "scripts": {\n    "test": "node --test"\n  }\n}\n',
     },
     "ts-pagination": dict(BUG_101_SEED_FILES),
+    "cpp-starter": {
+        "main.cpp": (
+            "#include <iostream>\n"
+            "#include <vector>\n"
+            "#include <algorithm>\n\n"
+            "int main() {\n"
+            "  std::vector<int> nums = {42, 7, 19, 3, 25};\n"
+            "  std::sort(nums.begin(), nums.end());\n"
+            "  for (int n : nums) std::cout << n << \" \";\n"
+            "  std::cout << std::endl;\n"
+            "  return 0;\n"
+            "}\n"
+        ),
+        "README.md": "# C++17 Workspace\n\nUses `g++ -std=c++17` when available on the execution runner.\n",
+    },
+    "c-starter": {
+        "main.c": (
+            "#include <stdio.h>\n\n"
+            "int clamp_page(int page) {\n"
+            "  return page < 1 ? 1 : page;\n"
+            "}\n\n"
+            "int main(void) {\n"
+            "  printf(\"safePage=%d\\n\", clamp_page(-2));\n"
+            "  return 0;\n"
+            "}\n"
+        ),
+        "README.md": "# C Workspace\n\nUses `gcc` when available on the execution runner.\n",
+    },
+    "java-starter": {
+        "Main.java": (
+            "import java.util.List;\n\n"
+            "public class Main {\n"
+            "  public static int clampPage(int page) {\n"
+            "    return Math.max(1, page);\n"
+            "  }\n"
+            "  public static void main(String[] args) {\n"
+            "    System.out.println(\"Safe page: \" + clampPage(0));\n"
+            "  }\n"
+            "}\n"
+        ),
+        "README.md": "# Java Workspace\n\nCompiles with `javac` and runs via `java Main` when JDK is installed.\n",
+    },
+    "go-starter": {
+        "main.go": (
+            "package main\n\n"
+            "import \"fmt\"\n\n"
+            "func clampPage(p int) int {\n"
+            "\tif p < 1 {\n"
+            "\t\treturn 1\n"
+            "\t}\n"
+            "\treturn p\n"
+            "}\n\n"
+            "func main() {\n"
+            "\tfmt.Println(\"safePage:\", clampPage(-5))\n"
+            "}\n"
+        ),
+        "go.mod": "module devsim/starter\n\ngo 1.22\n",
+        "README.md": "# Go Workspace\n\nRuns via `go run` when Go toolchain is installed.\n",
+    },
+    "rust-starter": {
+        "src/main.rs": (
+            "fn clamp_page(page: i32) -> i32 {\n"
+            "    page.max(1)\n"
+            "}\n\n"
+            "fn main() {\n"
+            "    println!(\"safe_page = {}\", clamp_page(0));\n"
+            "}\n"
+        ),
+        "Cargo.toml": "[package]\nname = \"devsim-rust-starter\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        "README.md": "# Rust Workspace\n\nCompiles with `rustc` when Rust toolchain is installed.\n",
+    },
+    "ruby-starter": {
+        "main.rb": "def clamp_page(page)\n  [page.floor, 1].max\nend\n\nputs \"safe_page=#{clamp_page(2.9)}\"\n",
+    },
+    "php-starter": {
+        "index.php": "<?php\nfunction clamp_page(float $page): int {\n  return max(1, (int) floor($page));\n}\necho 'safe_page=' . clamp_page(2.9) . PHP_EOL;\n",
+    },
+    "sql-starter": {
+        "schema.sql": (
+            "CREATE TABLE orders (\n"
+            "  id SERIAL PRIMARY KEY,\n"
+            "  customer_id INT NOT NULL,\n"
+            "  total_cents INT NOT NULL,\n"
+            "  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP\n"
+            ");\n\n"
+            "CREATE INDEX idx_orders_customer_created ON orders (customer_id, created_at DESC);\n"
+        ),
+        "queries.sql": (
+            "-- Keyset pagination query avoiding slow OFFSET scans\n"
+            "SELECT id, total_cents, created_at\n"
+            "FROM orders\n"
+            "WHERE customer_id = 42 AND id < 1000\n"
+            "ORDER BY id DESC\n"
+            "LIMIT 20;\n"
+        ),
+    },
+    "web-starter": {
+        "index.html": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <title>DevSim Web Starter</title>\n  <link rel=\"stylesheet\" href=\"styles.css\" />\n</head>\n<body>\n  <main id=\"app\"><h1>DevSim Web Workspace</h1></main>\n  <script src=\"app.js\"></script>\n</body>\n</html>\n",
+        "styles.css": "body { font-family: system-ui, sans-serif; background: #0d1715; color: #e5ece9; padding: 2rem; }\n",
+        "app.js": "console.log('Web workspace initialized');\n",
+    },
     "blank": {
-        "main.py": "# Start building your project\nprint('DevSim Code Lab 2.0 ready')\n",
+        "main.py": "# Start building your project\nprint('DevSim Code Lab ready')\n",
         "README.md": "# New Workspace\n\nCreate files, run code, and commit changes with Git.\n",
     },
 }

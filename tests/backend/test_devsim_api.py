@@ -383,3 +383,16 @@ def test_codelab2_projects_sandbox_git_zip_security_and_isolation(client: TestCl
     assert patched.status_code == 200
     assert patched.json()["font_size"] == 15
     assert patched.json()["ai_mode"] == "developer"
+
+    # Multi-language detection and templates (Go, Rust, C++, SQL)
+    from src.backend.services.sandbox_runner import detect_language
+    for fname, expected_lang in [
+        ("main.go", "go"), ("src/main.rs", "rust"), ("app.cpp", "cpp"), ("Main.java", "java"),
+        ("Program.cs", "csharp"), ("app.rb", "ruby"), ("index.php", "php"), ("run.kt", "kotlin"),
+        ("App.swift", "swift"), ("build.sh", "shell"), ("schema.sql", "sql"), ("Dockerfile", "dockerfile"),
+    ]:
+        assert detect_language(fname) == expected_lang
+
+    for tpl in ("cpp-starter", "go-starter", "rust-starter", "sql-starter", "web-starter"):
+        r = client.post("/api/v1/projects", headers=stu_hdr, json={"name": f"Test {tpl}", "template": tpl})
+        assert r.status_code == 201

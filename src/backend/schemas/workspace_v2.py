@@ -1,10 +1,24 @@
-"""Pydantic v2 contracts for Code Lab 2.0 multi-project IDE, execution, Git, import & AI assist."""
+"""Pydantic v2 contracts for DevSim Code Lab multi-project IDE, execution, Git, import & AI assist."""
 
 from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel, Field
 
-TemplateKind = Literal["python-api", "node-cli", "ts-pagination", "blank"]
+TemplateKind = Literal[
+    "python-api",
+    "node-cli",
+    "ts-pagination",
+    "cpp-starter",
+    "c-starter",
+    "java-starter",
+    "go-starter",
+    "rust-starter",
+    "ruby-starter",
+    "php-starter",
+    "sql-starter",
+    "web-starter",
+    "blank",
+]
 AiAssistMode = Literal["learning", "developer", "challenge"]
 AiActionType = Literal["explain", "debug", "review", "tests", "architecture", "ask"]
 

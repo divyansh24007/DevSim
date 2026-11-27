@@ -284,7 +284,7 @@
 .lab-editor-wrap.has-monaco .lab-gutter,
 .lab-editor-wrap.has-monaco .lab-code-stage { display: none; }
 
-/* Code Lab 2.0 Professional Dark IDE */
+/* Code Lab Professional Dark IDE */
 .cl2-shell { border: 1px solid #243934; border-radius: 14px; overflow: hidden; background: #0d1715; color: #e5ece9; font-size: 12.5px; }
 .cl2-topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: #12211e; border-bottom: 1px solid #243934; }
 .cl2-top-left, .cl2-top-right { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

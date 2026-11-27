@@ -1,6 +1,15 @@
-// Code Lab 2.0 — Multi-Project Engineering IDE (Monaco, File Explorer, Real Execution, Git, AI Mentor)
+// Code Lab — Multi-Project Engineering IDE (Monaco, File Explorer, Real Execution, Git, AI Mentor)
 
 window.DevSimCodeLab2 = (function () {
+  const EDITOR_LANGUAGES = [
+    "python", "javascript", "typescript", "c", "cpp", "java", "go", "rust",
+    "csharp", "ruby", "php", "kotlin", "swift", "shell", "sql",
+    "html", "css", "scss", "json", "yaml", "xml", "dockerfile", "markdown", "plaintext",
+  ];
+  const RUNNABLE_LANG_CMDS = {
+    python: "python", javascript: "node", typescript: "node",
+    c: "c", cpp: "cpp", java: "java", go: "go", rust: "rust", ruby: "ruby", php: "php",
+  };
   const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let state = {
     booted: false,
@@ -74,12 +83,12 @@ window.DevSimCodeLab2 = (function () {
 
   function renderHtml(ws) {
     if (!DevSimApi.isOnline()) {
-      return `<div class="cl2-offline"><strong>Code Lab 2.0 requires live FastAPI backend</strong><p>Start the FastAPI backend or use the online deployment to create projects, run Python/unittest in the isolated sandbox, import GitHub/ZIP repos, and persist Git commits.</p></div>`;
+      return `<div class="cl2-offline"><strong>Code Lab requires live FastAPI backend</strong><p>Start the FastAPI backend or use the online deployment to create projects, run code in the isolated sandbox, import GitHub/ZIP repos, and persist Git commits.</p></div>`;
     }
     const role = ws.personaRole || "student";
     if (!state.booted) {
       ensureBooted(role).then(() => window.dispatchEvent(new CustomEvent("devsim:rerender-ws")));
-      return `<div class="cl2-offline">Loading Code Lab 2.0 workspace...</div>`;
+      return `<div class="cl2-offline">Loading Code Lab workspace...</div>`;
     }
     const curFile = activeFileObj();
     const lastExec = state.executions[0] || null;
@@ -93,7 +102,7 @@ window.DevSimCodeLab2 = (function () {
       <div class="cl2-shell">
         <div class="cl2-topbar">
           <div class="cl2-top-left">
-            <span class="mono cl2-brand">CODE LAB 2.0</span>
+            <span class="mono cl2-brand">CODE LAB</span>
             <select id="cl2-project-select" class="cl2-select" aria-label="Active Project">
               ${state.projects.map((p) => `<option value="${esc(p.id)}" ${p.id === state.activeId ? "selected" : ""}>${esc(p.name)} (${esc(p.primary_language)})</option>`).join("")}
             </select>
@@ -194,7 +203,9 @@ window.DevSimCodeLab2 = (function () {
                   ${state.openTabs.length > 1 ? `<button type="button" class="cl2-tab-x" data-cl2-close="${esc(p)}">×</button>` : ""}
                 </div>
               `).join("")}
-              <span class="mono cl2-lang-tag">${curFile ? esc(curFile.language) : "none"}</span>
+              <select id="cl2-lang-select" class="cl2-select-sm cl2-lang-tag" aria-label="Editor Language Mode" ${curFile ? "" : "disabled"}>
+                ${EDITOR_LANGUAGES.map((l) => `<option value="${l}" ${curFile && curFile.language === l ? "selected" : ""}>${l}</option>`).join("")}
+              </select>
             </div>
             <div class="cl2-editor-stage">
               <div id="cl2-monaco-host" class="cl2-monaco-host"></div>
@@ -214,7 +225,7 @@ window.DevSimCodeLab2 = (function () {
                   ${state.bottomTab === "gitdiff"
                     ? `<pre>${esc((state.git && state.git.diff_patch) || "Working tree clean.")}</pre>`
                     : state.bottomTab === "runtime"
-                    ? `<pre>Isolation: ${esc(caps.isolation || "ephemeral_tempdir")}\nTimeout: ${caps.timeout_seconds || 5}s\nPython: ${caps.runtimes && caps.runtimes.python ? "available" : "unavailable"}\nPytest: ${caps.runtimes && caps.runtimes.pytest ? "available" : "unavailable"}\nNode.js: ${caps.runtimes && caps.runtimes.node ? "available" : "unavailable"}\n\n${esc(caps.notes || "")}</pre>`
+                    ? `<pre>Isolation: ${esc(caps.isolation || "ephemeral_tempdir")} | Timeout: ${caps.timeout_seconds || 5}s | Monaco Languages: ${EDITOR_LANGUAGES.length}\n${Object.entries(caps.runtimes || {}).map(([k, v]) => `${k}: ${v ? "available" : "unavailable"}`).join(" | ")}\n\n${esc(caps.notes || "")}</pre>`
                     : lastExec
                     ? `<div class="cl2-exec-meta">$ ${esc(lastExec.command)} (exit ${lastExec.exit_code}, ${lastExec.duration_ms}ms)</div><pre class="cl2-stdout">${esc(lastExec.stdout || "(no stdout)")}</pre>${lastExec.stderr ? `<pre class="cl2-stderr">${esc(lastExec.stderr)}</pre>` : ""}`
                     : `<div class="cl2-muted">Click "Run" or "Run Tests" to execute this project inside an isolated temporary sandbox.</div>`}
@@ -316,9 +327,18 @@ window.DevSimCodeLab2 = (function () {
           <strong style="font-size:13px;">Create from Template</strong>
           <input id="cl2-tpl-name" class="ws-input" placeholder="Project name (e.g. Order Service)" required />
           <select id="cl2-tpl-kind" class="ws-select">
-            <option value="python-api">Python API + Unittest</option>
-            <option value="ts-pagination">TypeScript Pagination Lab</option>
-            <option value="node-cli">Node.js CLI + Test</option>
+            <option value="python-api">Python (main.py + Unittest)</option>
+            <option value="ts-pagination">TypeScript (Service + Spec)</option>
+            <option value="node-cli">JavaScript / Node.js + node:test</option>
+            <option value="cpp-starter">C++17 (main.cpp)</option>
+            <option value="c-starter">C (main.c)</option>
+            <option value="java-starter">Java (Main.java)</option>
+            <option value="go-starter">Go (main.go + go.mod)</option>
+            <option value="rust-starter">Rust (src/main.rs + Cargo.toml)</option>
+            <option value="ruby-starter">Ruby (main.rb)</option>
+            <option value="php-starter">PHP (index.php)</option>
+            <option value="sql-starter">SQL (schema.sql + queries.sql)</option>
+            <option value="web-starter">HTML + CSS + JavaScript</option>
             <option value="blank">Blank Workspace</option>
           </select>
           <button type="submit" class="ws-btn ws-btn-primary">Create Workspace</button>
@@ -408,8 +428,24 @@ window.DevSimCodeLab2 = (function () {
         state.isRunning = false; rerender();
       }
     };
-    on("cl2-run-btn", "click", () => runExec(state.project && state.project.primary_language === "javascript" ? "node" : "python"));
-    on("cl2-test-btn", "click", () => runExec(state.project && state.project.primary_language === "javascript" ? "node_test" : "unittest"));
+    on("cl2-run-btn", "click", () => {
+      const cur = activeFileObj();
+      const lang = (cur && cur.language) || (state.project && state.project.primary_language) || "python";
+      runExec(RUNNABLE_LANG_CMDS[lang] || "python");
+    });
+    on("cl2-test-btn", "click", () => {
+      const cur = activeFileObj();
+      const lang = (cur && cur.language) || (state.project && state.project.primary_language) || "python";
+      runExec(lang === "javascript" || lang === "typescript" ? "node_test" : "unittest");
+    });
+    on("cl2-lang-select", "change", (e) => {
+      const cur = activeFileObj();
+      if (!cur) return;
+      cur.language = e.target.value;
+      if (monacoEd && window.monaco && window.monaco.editor) {
+        window.monaco.editor.setModelLanguage(monacoEd.getModel(), cur.language);
+      }
+    });
 
     on("cl2-new-file-btn", "click", async () => {
       const p = window.prompt("New file path (e.g. src/utils.py):");

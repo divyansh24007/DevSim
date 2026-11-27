@@ -158,9 +158,9 @@
     const snap = latestSnapshot();
     const run = latestRun();
     const tabs = [
-      { id: "ide", label: "Code Lab 2.0 (IDE)" },
+      { id: "ide", label: "Code Lab" },
       { id: "sprint", label: "Virtual Company (NovaCart)" },
-      { id: "lab", label: "Challenge Lab (BUG-101)" },
+      { id: "lab", label: "BUG-101 Lab" },
       { id: "portfolio", label: "Readiness & Portfolio" },
       { id: "mentors", label: "Multi-Agent AI (7)" },
       { id: "community", label: "Viva & Peer Q&A" },

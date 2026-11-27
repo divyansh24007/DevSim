@@ -25,24 +25,43 @@ EXT_LANG_MAP = {
     ".js": "javascript",
     ".mjs": "javascript",
     ".cjs": "javascript",
+    ".jsx": "javascript",
     ".ts": "typescript",
     ".tsx": "typescript",
-    ".jsx": "javascript",
+    ".c": "c",
     ".cpp": "cpp",
     ".cc": "cpp",
+    ".cxx": "cpp",
     ".h": "cpp",
+    ".hpp": "cpp",
     ".java": "java",
+    ".go": "go",
+    ".rs": "rust",
+    ".cs": "csharp",
+    ".rb": "ruby",
+    ".php": "php",
+    ".kt": "kotlin",
+    ".kts": "kotlin",
+    ".swift": "swift",
+    ".sh": "shell",
+    ".bash": "shell",
     ".html": "html",
+    ".htm": "html",
     ".css": "css",
+    ".scss": "scss",
     ".json": "json",
     ".sql": "sql",
     ".md": "markdown",
     ".yml": "yaml",
     ".yaml": "yaml",
+    ".xml": "xml",
 }
 
 
 def detect_language(path: str) -> str:
+    name = Path(path).name.lower()
+    if name == "dockerfile":
+        return "dockerfile"
     ext = Path(path).suffix.lower()
     return EXT_LANG_MAP.get(ext, "plaintext")
 
@@ -62,9 +81,8 @@ def normalize_project_path(raw_path: str) -> str:
 
 
 def get_runtime_capabilities() -> dict:
-    """Report actual runtimes available in this deployment environment."""
+    """Report actual runtimes/compilers available in this deployment environment."""
     py_bin = sys.executable or shutil.which("python3") or shutil.which("python")
-    node_bin = shutil.which("node")
     pytest_avail = False
     if py_bin:
         try:
@@ -72,61 +90,115 @@ def get_runtime_capabilities() -> dict:
             pytest_avail = chk.returncode == 0
         except Exception:
             pytest_avail = False
+    runtimes = {
+        "python": bool(py_bin),
+        "pytest": pytest_avail,
+        "node": bool(shutil.which("node")),
+        "c": bool(shutil.which("gcc")),
+        "cpp": bool(shutil.which("g++")),
+        "java": bool(shutil.which("javac") and shutil.which("java")),
+        "go": bool(shutil.which("go")),
+        "rust": bool(shutil.which("rustc")),
+        "ruby": bool(shutil.which("ruby")),
+        "php": bool(shutil.which("php")),
+    }
+    avail = [k for k, v in runtimes.items() if v]
+    unavail = [k for k, v in runtimes.items() if not v]
     return {
         "vercel": bool(os.environ.get("VERCEL")),
-        "runtimes": {
-            "python": bool(py_bin),
-            "pytest": pytest_avail,
-            "node": bool(node_bin),
-        },
+        "runtimes": runtimes,
+        "editor_languages": sorted(set(EXT_LANG_MAP.values()) | {"dockerfile"}),
         "timeout_seconds": EXEC_TIMEOUT_SECONDS,
         "isolation": "ephemeral_tempdir_stripped_env",
         "notes": (
-            "Python runs in an isolated temporary directory with stripped environment variables and a 5s timeout."
-            + ("" if node_bin else " Node.js runtime is not installed in this serverless environment.")
+            f"Available execution runtimes: {', '.join(avail) or 'none'}. "
+            + (f"Unavailable here (syntax highlighting still active in Monaco): {', '.join(unavail)}." if unavail else "")
         ),
     }
 
 
-def execute_in_sandbox(files: dict[str, str], command: str, language: str, entry_point: str = "") -> dict:
-    """Execute a whitelisted run/test command in an isolated temp directory with stripped env."""
-    cmd_clean = (command or "").strip()
+def _build_execution_plan(command: str, language: str, entry_point: str, root: Path) -> tuple[list[list[str]], str]:
+    """Resolve safe compile+run commands or raise HTTP 501 if compiler/runtime is missing."""
+    cmd = (command or language or "python").strip().lower()
     py_bin = sys.executable or shutil.which("python3") or shutil.which("python")
-    node_bin = shutil.which("node")
+    target = normalize_project_path(entry_point) if entry_point else ""
 
-    argv: list[str]
-    if cmd_clean in ("python", "run_python") or (not cmd_clean and language == "python"):
-        if not py_bin:
-            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Python runtime unavailable")
-        target = normalize_project_path(entry_point or "main.py")
-        argv = [py_bin, "-I", target]
-    elif cmd_clean in ("pytest", "unittest", "test_python"):
-        if not py_bin:
-            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Python runtime unavailable")
-        if cmd_clean == "pytest":
-            argv = [py_bin, "-m", "pytest", "-q"]
-        else:
-            argv = [py_bin, "-m", "unittest", "discover", "-v"]
-    elif cmd_clean in ("node", "run_node", "node_test") or (not cmd_clean and language in ("javascript", "typescript")):
-        if not node_bin:
+    def require_bin(name: str, label: str) -> str:
+        found = shutil.which(name)
+        if not found:
             raise HTTPException(
                 status_code=status.HTTP_501_NOT_IMPLEMENTED,
-                detail="Node.js runtime is unavailable in this environment. Python/unittest execution is available.",
+                detail=f"{label} runtime/compiler ('{name}') is not installed in this deployment environment.",
             )
-        if cmd_clean == "node_test":
-            argv = [node_bin, "--test"]
-        else:
-            target = normalize_project_path(entry_point or "index.js")
-            argv = [node_bin, target]
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported command. Allowed: python, pytest, unittest, node, node_test.",
-        )
+        return found
 
+    if cmd in ("python", "run_python"):
+        if not py_bin:
+            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Python runtime unavailable")
+        t = target or "main.py"
+        return ([[py_bin, "-I", t]], f"python -I {t}")
+    if cmd in ("pytest", "unittest", "test_python"):
+        if not py_bin:
+            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Python runtime unavailable")
+        if cmd == "pytest":
+            return ([[py_bin, "-m", "pytest", "-q"]], "python -m pytest -q")
+        return ([[py_bin, "-m", "unittest", "discover", "-v"]], "python -m unittest discover -v")
+    if cmd in ("node", "run_node", "javascript", "typescript"):
+        node_bin = require_bin("node", "Node.js")
+        t = target or "index.js"
+        return ([[node_bin, t]], f"node {t}")
+    if cmd == "node_test":
+        node_bin = require_bin("node", "Node.js")
+        return ([[node_bin, "--test"]], "node --test")
+    if cmd == "c":
+        gcc_bin = require_bin("gcc", "C (gcc)")
+        t = target or "main.c"
+        out_bin = str(root / ("app.exe" if os.name == "nt" else "app"))
+        return ([[gcc_bin, t, "-o", out_bin], [out_bin]], f"gcc {t} && ./app")
+    if cmd in ("cpp", "c++"):
+        gpp_bin = require_bin("g++", "C++ (g++)")
+        t = target or "main.cpp"
+        out_bin = str(root / ("app.exe" if os.name == "nt" else "app"))
+        return ([[gpp_bin, "-std=c++17", t, "-o", out_bin], [out_bin]], f"g++ -std=c++17 {t} && ./app")
+    if cmd == "java":
+        javac_bin = require_bin("javac", "Java compiler")
+        java_bin = require_bin("java", "Java runtime")
+        t = target or "Main.java"
+        cls = Path(t).stem
+        return ([[javac_bin, t], [java_bin, "-cp", ".", cls]], f"javac {t} && java {cls}")
+    if cmd == "go":
+        go_bin = require_bin("go", "Go")
+        t = target or "main.go"
+        return ([[go_bin, "run", t]], f"go run {t}")
+    if cmd in ("rust", "rs"):
+        rustc_bin = require_bin("rustc", "Rust (rustc)")
+        t = target or "src/main.rs"
+        out_bin = str(root / ("app.exe" if os.name == "nt" else "app"))
+        return ([[rustc_bin, t, "-o", out_bin], [out_bin]], f"rustc {t} && ./app")
+    if cmd in ("ruby", "rb"):
+        rb_bin = require_bin("ruby", "Ruby")
+        t = target or "main.rb"
+        return ([[rb_bin, t]], f"ruby {t}")
+    if cmd == "php":
+        php_bin = require_bin("php", "PHP")
+        t = target or "index.php"
+        return ([[php_bin, t]], f"php {t}")
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=f"Unsupported execution runtime '{cmd}'. Allowed: python, pytest, unittest, node, node_test, c, cpp, java, go, rust, ruby, php.",
+    )
+
+
+def execute_in_sandbox(files: dict[str, str], command: str, language: str, entry_point: str = "") -> dict:
+    """Execute a whitelisted run/test command in an isolated temp directory with stripped env."""
     safe_env = {"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1"}
     start = time.perf_counter()
     timed_out = False
+    stdout_parts: list[str] = []
+    stderr_parts: list[str] = []
+    exit_code = 0
+    display_cmd = ""
+
     with tempfile.TemporaryDirectory(prefix="devsim_exec_") as tmpdir:
         root = Path(tmpdir).resolve()
         for rel_path, content in files.items():
@@ -137,30 +209,38 @@ def execute_in_sandbox(files: dict[str, str], command: str, language: str, entry
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(content or "", encoding="utf-8")
 
-        try:
-            proc = subprocess.run(
-                argv,
-                cwd=str(root),
-                env=safe_env,
-                capture_output=True,
-                text=True,
-                timeout=EXEC_TIMEOUT_SECONDS,
-            )
-            exit_code = proc.returncode
-            stdout = (proc.stdout or "")[:MAX_OUTPUT_CHARS]
-            stderr = (proc.stderr or "")[:MAX_OUTPUT_CHARS]
-        except subprocess.TimeoutExpired as exc:
-            timed_out = True
-            exit_code = 124
-            stdout = ((exc.stdout or b"").decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or ""))[:MAX_OUTPUT_CHARS]
-            stderr = f"Execution timed out after {EXEC_TIMEOUT_SECONDS}s limit."
+        steps, display_cmd = _build_execution_plan(command, language, entry_point, root)
+        for argv in steps:
+            try:
+                proc = subprocess.run(
+                    argv,
+                    cwd=str(root),
+                    env=safe_env,
+                    capture_output=True,
+                    text=True,
+                    timeout=EXEC_TIMEOUT_SECONDS,
+                )
+                if proc.stdout:
+                    stdout_parts.append(proc.stdout)
+                if proc.stderr:
+                    stderr_parts.append(proc.stderr)
+                exit_code = proc.returncode
+                if exit_code != 0:
+                    break
+            except subprocess.TimeoutExpired as exc:
+                timed_out = True
+                exit_code = 124
+                if exc.stdout:
+                    stdout_parts.append(exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else exc.stdout)
+                stderr_parts.append(f"Execution timed out after {EXEC_TIMEOUT_SECONDS}s limit.")
+                break
 
     duration_ms = max(1, int((time.perf_counter() - start) * 1000))
     return {
-        "command": " ".join([Path(argv[0]).name, *argv[1:]]),
+        "command": display_cmd,
         "exit_code": exit_code,
-        "stdout": stdout,
-        "stderr": stderr,
+        "stdout": "\n".join(stdout_parts)[:MAX_OUTPUT_CHARS],
+        "stderr": "\n".join(stderr_parts)[:MAX_OUTPUT_CHARS],
         "duration_ms": duration_ms,
         "timed_out": timed_out,
     }
