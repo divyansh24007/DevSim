@@ -15,6 +15,8 @@ window.DevSimCodeLab2 = (function () {
 
   let state = {
     booted: false,
+    booting: false,
+    bootError: "",
     projects: [],
     activeId: null,
     project: null,
@@ -49,17 +51,27 @@ window.DevSimCodeLab2 = (function () {
   let monacoEd = null;
   let saveTimer = null;
 
+  const pickDefaultEntry = (files) => {
+    const preferred = ["main.py", "limiter.py", "cache.py", "parser.py", "webhook.py", "src/services/pagination.ts", "index.js", "index.html", "main.cpp", "main.c", "Main.java", "main.go", "src/main.rs", "main.rb", "index.php", "schema.sql"];
+    for (const p of preferred) {
+      if (files.some((f) => f.path === p)) return p;
+    }
+    const runnable = files.find((f) => !/\.(md|txt|json|yml|yaml|gitignore)$/i.test(f.path));
+    return (runnable && runnable.path) || (files[0] && files[0].path) || "";
+  };
   const activeFileObj = () => state.files.find((f) => f.path === state.activeFile) || null;
   const resolveCommand = (cmdChoice) => {
     if (cmdChoice && cmdChoice !== "auto") return cmdChoice;
-    const entry = state.files.find((f) => f.path === (state.runEntry || state.activeFile)) || activeFileObj();
+    const picked = state.files.find((f) => f.path === (state.runEntry || state.activeFile));
+    const entry = (picked && picked.language !== "markdown" && picked.language !== "plaintext") ? picked : state.files.find((f) => f.path === pickDefaultEntry(state.files));
     const lang = (entry && entry.language) || (state.project && state.project.primary_language) || "python";
     return RUNNABLE_LANG_CMDS[lang] || "python";
   };
 
   async function ensureBooted(role) {
-    if (state.booted || !DevSimApi.isOnline()) return;
-    state.booted = true;
+    if (state.booted || state.booting || !DevSimApi.isOnline()) return;
+    state.booting = true;
+    state.bootError = "";
     try {
       const [caps, sets, listRes] = await Promise.all([
         DevSimApi.getRuntimeCapabilities().catch(() => null),
@@ -73,7 +85,12 @@ window.DevSimCodeLab2 = (function () {
         ? sets.active_project_id
         : (state.projects[0] && state.projects[0].id);
       if (targetId) await loadProject(role, targetId);
-    } catch { /* ignore */ }
+      state.booted = true;
+    } catch (err) {
+      state.bootError = (err && err.message) || "Failed to connect to workspace backend.";
+    } finally {
+      state.booting = false;
+    }
   }
 
   async function loadProject(role, projectId) {
@@ -90,8 +107,9 @@ window.DevSimCodeLab2 = (function () {
     state.dirtyMap = {};
     state.evaluation = null;
     state.showWebPreview = false;
-    const firstFile = (state.files[0] && state.files[0].path) || "";
-    state.openTabs = firstFile ? [firstFile] : [];
+    const firstFile = pickDefaultEntry(state.files);
+    state.openTabs = state.files.filter((f) => !f.path.endsWith(".gitkeep")).slice(0, 3).map((f) => f.path);
+    if (firstFile && !state.openTabs.includes(firstFile)) state.openTabs.unshift(firstFile);
     state.activeFile = firstFile;
     state.runEntry = firstFile;
     DevSimApi.updateWorkspaceSettings(role, { active_project_id: projectId }).catch(() => {});
@@ -147,11 +165,16 @@ window.DevSimCodeLab2 = (function () {
 
   function renderHtml(ws) {
     if (!DevSimApi.isOnline()) {
-      return `<div class="cl2-offline"><strong>Code Lab requires live FastAPI backend</strong><p>Start the FastAPI backend or use the online deployment to create projects, run code in the isolated sandbox, import GitHub/ZIP repos, and persist Git commits.</p></div>`;
+      return `<div class="cl2-offline"><strong>Connecting to DevSim Backend...</strong><p>Waiting for FastAPI backend on port 8000 / origin API. If running locally, ensure Uvicorn is started or switch to the <button type="button" class="cl2-mini-btn" data-ws-tab-jump="lab">BUG-101 Offline Lab</button>.</p></div>`;
     }
     const role = ws.personaRole || "student";
     if (!state.booted) {
-      ensureBooted(role).then(() => window.dispatchEvent(new CustomEvent("devsim:rerender-ws")));
+      if (!state.booting && !state.bootError) {
+        ensureBooted(role).then(() => window.dispatchEvent(new CustomEvent("devsim:rerender-ws")));
+      }
+      if (state.bootError) {
+        return `<div class="cl2-offline"><strong>Code Lab initialization error:</strong> <span class="cl2-err-txt">${esc(state.bootError)}</span> <button type="button" id="cl2-retry-boot" class="cl2-btn cl2-btn-run" style="margin-left:8px;">Retry</button></div>`;
+      }
       return `<div class="cl2-offline">Loading Code Lab IDE workspace...</div>`;
     }
     const curFile = activeFileObj();
@@ -533,9 +556,12 @@ window.DevSimCodeLab2 = (function () {
   }
 
   function bindEvents(root, ws, hooks) {
-    if (!DevSimApi.isOnline() || !state.booted) return;
     const role = ws.personaRole || "student";
     const { renderWorkspace: rerender, setToast } = hooks;
+    const retryBtn = document.getElementById("cl2-retry-boot");
+    if (retryBtn) retryBtn.addEventListener("click", async () => { state.bootError = ""; state.booted = false; await ensureBooted(role); rerender(); });
+    root.querySelectorAll("[data-ws-tab-jump]").forEach((b) => b.addEventListener("click", () => window.activateWorkspaceTab(b.dataset.wsTabJump)));
+    if (!DevSimApi.isOnline() || !state.booted) return;
     mountEditor(role, rerender, setToast);
 
     const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
@@ -569,7 +595,8 @@ window.DevSimCodeLab2 = (function () {
       try {
         await saveCur();
         const cmd = resolveCommand(cmdOverride || state.runCommand);
-        const entry = state.runEntry || state.activeFile;
+        const pickedPath = state.runEntry || state.activeFile;
+        const entry = /\.(md|txt)$/i.test(pickedPath) ? pickDefaultEntry(state.files) : pickedPath;
         const res = await DevSimApi.executeProject(role, state.activeId, { command: cmd, entry_point: entry, stdin: state.runStdin || "" });
         state.executions.unshift(res);
         state.selectedExecIdx = 0;

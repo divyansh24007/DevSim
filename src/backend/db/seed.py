@@ -109,6 +109,42 @@ def seed_database(db: Session) -> None:
     if legacy_org:
         legacy_org.name = "DevSim Practice Tracks"
         legacy_org.kind = "problem_tracks"
+    for t in db.scalars(select(Ticket)).all():
+        if t.service_name == "orders-api":
+            t.service_name = "pagination-service" if t.code == "BUG-101" else "query-engine"
+            t.description = t.description.replace("orders-api", t.service_name)
+    active_sprint = db.scalar(select(Sprint))
+    if active_sprint and not db.scalar(select(Ticket).where(Ticket.code == "PROB-105")):
+        db.add_all(
+            [
+                Ticket(
+                    sprint_id=active_sprint.id,
+                    code="PROB-105",
+                    title="Implement sliding-window API rate limiter",
+                    description="Enforce per-client request quotas over a sliding time window without allowing burst leaks across boundaries.",
+                    service_name="gateway-limiter",
+                    priority="P1",
+                    story_points=4,
+                    default_status="ready",
+                    supported=False,
+                    acceptance_criteria_json=["Evict expired timestamps outside window and block requests above quota"],
+                    target_dimensions_json=["Problem solving", "Security"],
+                ),
+                Ticket(
+                    sprint_id=active_sprint.id,
+                    code="PROB-106",
+                    title="Verify HMAC webhook signatures with constant-time compare",
+                    description="Canonicalize signed webhook headers and compare SHA-256 HMAC digests using hmac.compare_digest.",
+                    service_name="auth-gateway",
+                    priority="P1",
+                    story_points=4,
+                    default_status="ready",
+                    supported=False,
+                    acceptance_criteria_json=["Reject forged or expired signatures using timing-safe comparison"],
+                    target_dimensions_json=["Security", "Code quality"],
+                ),
+            ]
+        )
 
     if not db.scalar(select(Organization)):
         org = Organization(name="DevSim Practice Tracks", kind="problem_tracks", settings_json={"domain": "software-engineering"})

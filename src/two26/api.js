@@ -5,6 +5,7 @@ window.DevSimApi = (function () {
   let activeBaseUrl = "";
   let online = false;
   const tokensByRole = {};
+  const loginPromises = {};
 
   function candidateBases() {
     const loc = window.location;
@@ -35,7 +36,7 @@ window.DevSimApi = (function () {
       for (const probePath of ["/api/v1/healthz", "/healthz"]) {
         try {
           const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 2000);
+          const timer = setTimeout(() => ctrl.abort(), 6500);
           const res = await fetch(`${base}${probePath}`, { signal: ctrl.signal });
           clearTimeout(timer);
           if (res.ok) {
@@ -94,15 +95,23 @@ window.DevSimApi = (function () {
   }
 
   async function demoLogin(role = "student", track = "Backend") {
-    const res = await fetch(`${activeBaseUrl}/auth/demo`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role, selected_track: track }),
-    });
-    if (!res.ok) throw new Error(`Demo auth failed (${res.status})`);
-    const data = await res.json();
-    tokensByRole[role] = data.access_token;
-    return data;
+    if (loginPromises[role]) return loginPromises[role];
+    loginPromises[role] = (async () => {
+      const res = await fetch(`${activeBaseUrl}/auth/demo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role, selected_track: track }),
+      });
+      if (!res.ok) throw new Error(`Demo auth failed (${res.status})`);
+      const data = await res.json();
+      tokensByRole[role] = data.access_token;
+      return data;
+    })();
+    try {
+      return await loginPromises[role];
+    } finally {
+      delete loginPromises[role];
+    }
   }
 
   function loadPersonaPrefs() {
