@@ -9,7 +9,13 @@ DevSim places learners inside a simulated software engineering organization (**N
 ## Core Capabilities
 
 - **Virtual Software Company (`Sprint 14`)**: Interactive 4-column Kanban board (`Ready`, `In Investigation`, `Code Review / QA`, `Shipped`) featuring realistic checkout & order-service tickets (`BUG-101` through `BUG-104`).
-- **Brownfield Code Lab v2 (`BUG-101`)**:
+- **Code Lab 2.0 (Multi-Project IDE)**:
+  - **Monaco Editor**: Syntax highlighting across JS, TS, Python, C++, Java, HTML, CSS, JSON, SQL, and Markdown; Light/Dark themes (`DevSim Dark`, `VS Dark`, `VS Light`); minimap, word wrap, tab size, font size, and autosave persisted per user.
+  - **Multi-Project & Bring Your Own Codebase**: Create projects from templates (`python-api`, `ts-pagination`, `node-cli`, `blank`), upload local `.zip` archives (validated against path traversal & binary/size limits), or import public GitHub repositories by owner/repo & branch.
+  - **File Explorer, Search & Source Control**: Create, rename, and delete files; search across project files; inspect working-tree Git diffs, create/switch branches, and commit snapshots.
+  - **Isolated Execution & Runtime Transparency**: Executes Python (`python -I`, `unittest`, `pytest`) and Node.js (`node`, `node --test`, when installed) inside ephemeral temporary directories with stripped environment variables (`DEVSIM_*` secrets excluded) and a 5s timeout. `/api/v1/runtime/capabilities` reports which runtimes are available in the active deployment.
+  - **Context-Aware AI Engineering Mentor**: Supports `Learning`, `Developer`, and `Challenge` modes with `Explain`, `Debug`, `Review`, `Gen Tests`, and `Arch` actions grounded in the active file and latest execution output.
+- **Brownfield Challenge Lab (`BUG-101`)**:
   - 3-pane Studio IDE (`orders-api` searchable Explorer, multi-file tabs for editable `src/services/pagination.ts` + read-only `src/routes/ordersController.ts`, `src/services/pagination.test.ts` & `README.md`, syntax highlighting, clickable line diagnostics, `A-/A+` font & `Wrap` controls, `Code`/`Diff` views, 2-space `Tab` indentation, cursor-preserving `Ctrl+S` snapshots, `Reset File`).
   - **Deterministic Static AST Verification**: Passes/fails 6 structural edge-case checks safely without executing untrusted learner code (`eval()` / `exec()` are never used). Server-side SHA-256 snapshot hashes remain the authoritative PR truth source.
   - **5-Tab Engineering Workbench**: Switch cleanly between **Checks (6/6)**, **Test Matrix** (with custom learner regression test builder), **API Simulator** (`GET /api/orders` step-by-step trace & sliced JSON preview), **Incident & Logs**, and an interactive sandbox **Terminal & Git** panel (`help`, `ls`, `cat`, `git status`, `git diff`, `npm test`, `npm run lint`).

@@ -1,0 +1,494 @@
+"""Code Lab 2.0 multi-project workspace, file CRUD, isolated execution, Git, import & AI routes."""
+
+import base64
+from datetime import datetime, timezone
+import hashlib
+import json
+import re
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+import httpx
+from sqlalchemy import desc, select
+from sqlalchemy.orm import Session
+
+from src.backend.core.config import get_settings
+from src.backend.core.rate_limit import enforce_rate_limit
+from src.backend.core.security import get_current_user
+from src.backend.db.models import (
+    AuditLog,
+    ProjectCommit,
+    ProjectExecution,
+    ProjectFile,
+    User,
+    UserWorkspaceSettings,
+    WorkspaceProject,
+)
+from src.backend.db.seed import BUG_101_SEED_FILES
+from src.backend.db.session import get_db
+from src.backend.schemas.workspace_v2 import (
+    ExecuteProjectRequest,
+    FileRenameRequest,
+    FileUpsertRequest,
+    GithubImportRequest,
+    GitBranchRequest,
+    GitCommitRequest,
+    ProjectAiAssistRequest,
+    ProjectCreateRequest,
+    WorkspaceSettingsPatch,
+    ZipImportRequest,
+)
+from src.backend.services.checker import compute_unified_diff
+from src.backend.services.sandbox_runner import (
+    analyze_project_files,
+    detect_language,
+    execute_in_sandbox,
+    extract_zip_safely,
+    fetch_github_repo_files,
+    get_runtime_capabilities,
+    normalize_project_path,
+)
+
+router = APIRouter(tags=["code lab 2.0"])
+
+TEMPLATES: dict[str, dict[str, str]] = {
+    "python-api": {
+        "main.py": (
+            "def normalize_page(page: float, page_size: int = 10) -> dict:\n"
+            "    \"\"\"Normalize 1-indexed page numbers and compute slice offset.\"\"\"\n"
+            "    import math\n"
+            "    safe_page = max(1, math.floor(page))\n"
+            "    offset = (safe_page - 1) * page_size\n"
+            "    return {\"safe_page\": safe_page, \"offset\": offset, \"limit\": page_size}\n\n"
+            "if __name__ == \"__main__\":\n"
+            "    print(normalize_page(2.9, 10))\n"
+        ),
+        "test_main.py": (
+            "import unittest\n"
+            "from main import normalize_page\n\n"
+            "class TestPagination(unittest.TestCase):\n"
+            "    def test_fractional_and_negative(self):\n"
+            "        self.assertEqual(normalize_page(2.9, 10)[\"offset\"], 10)\n"
+            "        self.assertEqual(normalize_page(-3, 10)[\"safe_page\"], 1)\n"
+            "        self.assertEqual(normalize_page(1, 10)[\"offset\"], 0)\n\n"
+            "if __name__ == \"__main__\":\n"
+            "    unittest.main()\n"
+        ),
+        "README.md": "# Python Engineering Starter\n\nEdit `main.py` and run `python` or `unittest` in the isolated sandbox.\n",
+    },
+    "node-cli": {
+        "index.js": "export function greet(name) {\n  return `Hello, ${name || 'Engineer'}!`;\n}\nconsole.log(greet('DevSim'));\n",
+        "index.test.js": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { greet } from './index.js';\n\ntest('greets engineer', () => {\n  assert.equal(greet('Ada'), 'Hello, Ada!');\n});\n",
+        "package.json": '{\n  "name": "devsim-node-starter",\n  "type": "module",\n  "scripts": {\n    "test": "node --test"\n  }\n}\n',
+    },
+    "ts-pagination": dict(BUG_101_SEED_FILES),
+    "blank": {
+        "main.py": "# Start building your project\nprint('DevSim Code Lab 2.0 ready')\n",
+        "README.md": "# New Workspace\n\nCreate files, run code, and commit changes with Git.\n",
+    },
+}
+
+
+def _get_owned_project(db: Session, user_id: str, project_id: str) -> WorkspaceProject:
+    proj = db.get(WorkspaceProject, project_id)
+    if not proj or proj.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace project not found")
+    return proj
+
+
+def _files_dict(db: Session, project_id: str) -> dict[str, str]:
+    rows = db.scalars(select(ProjectFile).where(ProjectFile.project_id == project_id).order_by(ProjectFile.path)).all()
+    return {r.path: r.content for r in rows}
+
+
+def _create_project_with_files(
+    db: Session,
+    user: User,
+    name: str,
+    description: str,
+    source_kind: str,
+    source_ref: str,
+    files: dict[str, str],
+) -> WorkspaceProject:
+    analysis = analyze_project_files(files)
+    proj = WorkspaceProject(
+        user_id=user.id,
+        name=name[:120],
+        description=description[:500],
+        source_kind=source_kind,
+        source_ref=source_ref[:255],
+        primary_language=analysis["primary_language"],
+        active_branch="main",
+        analysis_json=analysis,
+    )
+    db.add(proj)
+    db.flush()
+    for path, content in files.items():
+        norm = normalize_project_path(path)
+        db.add(ProjectFile(project_id=proj.id, path=norm, content=content, language=detect_language(norm)))
+    sha = hashlib.sha1(json.dumps(files, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+    db.add(
+        ProjectCommit(
+            project_id=proj.id,
+            branch="main",
+            commit_sha=sha,
+            message=f"chore: initialize {name} ({source_kind})",
+            files_snapshot_json=files,
+        )
+    )
+    return proj
+
+
+@router.get("/runtime/capabilities")
+def runtime_capabilities() -> dict:
+    """Report which execution runtimes are actually available in this deployment."""
+    return get_runtime_capabilities()
+
+
+@router.get("/workspace/settings")
+def get_workspace_settings(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    s = db.scalar(select(UserWorkspaceSettings).where(UserWorkspaceSettings.user_id == user.id))
+    if not s:
+        s = UserWorkspaceSettings(user_id=user.id)
+        db.add(s)
+        db.commit()
+        db.refresh(s)
+    return {
+        "font_size": s.font_size,
+        "tab_size": s.tab_size,
+        "word_wrap": s.word_wrap,
+        "minimap": s.minimap,
+        "theme": s.theme,
+        "auto_save": s.auto_save,
+        "ai_mode": s.ai_mode,
+        "open_tabs": s.open_tabs_json or [],
+        "active_project_id": s.active_project_id,
+    }
+
+
+@router.patch("/workspace/settings")
+def update_workspace_settings(
+    payload: WorkspaceSettingsPatch,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    s = db.scalar(select(UserWorkspaceSettings).where(UserWorkspaceSettings.user_id == user.id))
+    if not s:
+        s = UserWorkspaceSettings(user_id=user.id)
+        db.add(s)
+    for field in ("font_size", "tab_size", "word_wrap", "minimap", "theme", "auto_save", "ai_mode", "active_project_id"):
+        val = getattr(payload, field)
+        if val is not None:
+            setattr(s, field, val)
+    if payload.open_tabs is not None:
+        s.open_tabs_json = payload.open_tabs[:20]
+    s.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return get_workspace_settings(user, db)
+
+
+@router.get("/projects")
+def list_projects(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    projects = db.scalars(select(WorkspaceProject).where(WorkspaceProject.user_id == user.id).order_by(desc(WorkspaceProject.updated_at))).all()
+    if not projects:
+        starter = _create_project_with_files(
+            db, user, "Python Engineering Starter", "Multi-file Python workspace with isolated unittest execution", "template", "python-api", TEMPLATES["python-api"]
+        )
+        db.commit()
+        projects = [starter]
+    out = []
+    for p in projects:
+        count = len(db.scalars(select(ProjectFile.id).where(ProjectFile.project_id == p.id)).all())
+        out.append(
+            {
+                "id": p.id,
+                "name": p.name,
+                "description": p.description,
+                "source_kind": p.source_kind,
+                "source_ref": p.source_ref,
+                "primary_language": p.primary_language,
+                "active_branch": p.active_branch,
+                "file_count": count,
+                "updated_at": p.updated_at.isoformat(),
+            }
+        )
+    return {"projects": out}
+
+
+@router.post("/projects", status_code=status.HTTP_201_CREATED)
+def create_project(payload: ProjectCreateRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    enforce_rate_limit(f"proj_create:{user.id}")
+    files = TEMPLATES.get(payload.template, TEMPLATES["blank"])
+    proj = _create_project_with_files(db, user, payload.name.strip(), payload.description.strip(), "template", payload.template, files)
+    db.add(AuditLog(actor_id=user.id, action="project_created", resource_type="workspace_project", resource_id=proj.id))
+    db.commit()
+    return get_project_detail(proj.id, user, db)
+
+
+@router.post("/projects/import/zip", status_code=status.HTTP_201_CREATED)
+def import_zip_project(payload: ZipImportRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    enforce_rate_limit(f"proj_import:{user.id}")
+    try:
+        raw = base64.b64decode(payload.content_base64, validate=True)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid base64 ZIP payload") from exc
+    files = extract_zip_safely(raw)
+    name = re.sub(r"\.zip$", "", payload.filename, flags=re.IGNORECASE).strip() or "Imported ZIP Project"
+    proj = _create_project_with_files(db, user, name, f"Imported from {payload.filename}", "zip", payload.filename, files)
+    db.add(AuditLog(actor_id=user.id, action="project_imported_zip", resource_type="workspace_project", resource_id=proj.id))
+    db.commit()
+    return get_project_detail(proj.id, user, db)
+
+
+@router.post("/projects/import/github", status_code=status.HTTP_201_CREATED)
+def import_github_project(payload: GithubImportRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    enforce_rate_limit(f"proj_import:{user.id}")
+    slug, files = fetch_github_repo_files(payload.repo, payload.branch)
+    proj = _create_project_with_files(db, user, slug.split("/")[-1], f"Imported from GitHub {slug}@{payload.branch}", "github", f"{slug}@{payload.branch}", files)
+    proj.active_branch = payload.branch
+    db.add(AuditLog(actor_id=user.id, action="project_imported_github", resource_type="workspace_project", resource_id=proj.id))
+    db.commit()
+    return get_project_detail(proj.id, user, db)
+
+
+@router.get("/projects/{project_id}")
+def get_project_detail(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    rows = db.scalars(select(ProjectFile).where(ProjectFile.project_id == proj.id).order_by(ProjectFile.path)).all()
+    execs = db.scalars(
+        select(ProjectExecution).where(ProjectExecution.project_id == proj.id).order_by(desc(ProjectExecution.created_at)).limit(10)
+    ).all()
+    return {
+        "project": {
+            "id": proj.id,
+            "name": proj.name,
+            "description": proj.description,
+            "source_kind": proj.source_kind,
+            "source_ref": proj.source_ref,
+            "primary_language": proj.primary_language,
+            "active_branch": proj.active_branch,
+            "analysis": proj.analysis_json or {},
+        },
+        "files": [{"path": r.path, "content": r.content, "language": r.language, "updated_at": r.updated_at.isoformat()} for r in rows],
+        "executions": [
+            {"id": e.id, "command": e.command, "exit_code": e.exit_code, "stdout": e.stdout, "stderr": e.stderr, "duration_ms": e.duration_ms, "timed_out": e.timed_out, "created_at": e.created_at.isoformat()}
+            for e in execs
+        ],
+    }
+
+
+@router.delete("/projects/{project_id}")
+def delete_project(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    db.delete(proj)
+    db.commit()
+    return {"deleted": True, "id": project_id}
+
+
+@router.post("/projects/{project_id}/files")
+def upsert_project_file(project_id: str, payload: FileUpsertRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    norm = normalize_project_path(payload.path)
+    row = db.scalar(select(ProjectFile).where(ProjectFile.project_id == proj.id, ProjectFile.path == norm))
+    now = datetime.now(timezone.utc)
+    if row:
+        row.content = payload.content
+        row.language = detect_language(norm)
+        row.updated_at = now
+    else:
+        row = ProjectFile(project_id=proj.id, path=norm, content=payload.content, language=detect_language(norm), updated_at=now)
+        db.add(row)
+    proj.updated_at = now
+    db.commit()
+    return {"path": norm, "language": row.language, "updated_at": now.isoformat()}
+
+
+@router.patch("/projects/{project_id}/files/rename")
+def rename_project_file(project_id: str, payload: FileRenameRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    old_norm = normalize_project_path(payload.old_path)
+    new_norm = normalize_project_path(payload.new_path)
+    row = db.scalar(select(ProjectFile).where(ProjectFile.project_id == proj.id, ProjectFile.path == old_norm))
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source file not found")
+    if db.scalar(select(ProjectFile).where(ProjectFile.project_id == proj.id, ProjectFile.path == new_norm)):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Destination file already exists")
+    row.path = new_norm
+    row.language = detect_language(new_norm)
+    row.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"old_path": old_norm, "new_path": new_norm}
+
+
+@router.delete("/projects/{project_id}/files")
+def delete_project_file(project_id: str, path: str = Query(..., min_length=1), user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    norm = normalize_project_path(path)
+    row = db.scalar(select(ProjectFile).where(ProjectFile.project_id == proj.id, ProjectFile.path == norm))
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    db.delete(row)
+    db.commit()
+    return {"deleted": True, "path": norm}
+
+
+@router.post("/projects/{project_id}/execute")
+def execute_project(project_id: str, payload: ExecuteProjectRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    enforce_rate_limit(f"exec:{user.id}")
+    proj = _get_owned_project(db, user.id, project_id)
+    files = _files_dict(db, proj.id)
+    res = execute_in_sandbox(files, payload.command, proj.primary_language, payload.entry_point)
+    rec = ProjectExecution(
+        project_id=proj.id,
+        user_id=user.id,
+        command=res["command"],
+        language=proj.primary_language,
+        exit_code=res["exit_code"],
+        stdout=res["stdout"],
+        stderr=res["stderr"],
+        duration_ms=res["duration_ms"],
+        timed_out=res["timed_out"],
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return {
+        "id": rec.id,
+        "command": rec.command,
+        "exit_code": rec.exit_code,
+        "stdout": rec.stdout,
+        "stderr": rec.stderr,
+        "duration_ms": rec.duration_ms,
+        "timed_out": rec.timed_out,
+        "created_at": rec.created_at.isoformat(),
+    }
+
+
+@router.get("/projects/{project_id}/git")
+def get_project_git(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    current = _files_dict(db, proj.id)
+    commits = db.scalars(select(ProjectCommit).where(ProjectCommit.project_id == proj.id).order_by(desc(ProjectCommit.created_at)).limit(20)).all()
+    head_files = commits[0].files_snapshot_json if commits else {}
+    modified = [p for p in sorted(set(current) | set(head_files)) if current.get(p) != head_files.get(p)]
+    diff_patch = compute_unified_diff(head_files, current)
+    branches = sorted({c.branch for c in commits} | {proj.active_branch, "main"})
+    return {
+        "branch": proj.active_branch,
+        "branches": branches,
+        "modified_files": modified,
+        "diff_patch": diff_patch,
+        "commits": [{"commit_sha": c.commit_sha, "branch": c.branch, "message": c.message, "created_at": c.created_at.isoformat()} for c in commits],
+    }
+
+
+@router.post("/projects/{project_id}/git/commit", status_code=status.HTTP_201_CREATED)
+def commit_project_changes(project_id: str, payload: GitCommitRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    current = _files_dict(db, proj.id)
+    sha = hashlib.sha1((json.dumps(current, sort_keys=True) + payload.message).encode("utf-8")).hexdigest()[:12]
+    c = ProjectCommit(project_id=proj.id, branch=proj.active_branch, commit_sha=sha, message=payload.message.strip(), files_snapshot_json=current)
+    db.add(c)
+    db.commit()
+    return {"commit_sha": c.commit_sha, "branch": c.branch, "message": c.message}
+
+
+@router.post("/projects/{project_id}/git/branch")
+def switch_project_branch(project_id: str, payload: GitBranchRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    clean_branch = re.sub(r"[^A-Za-z0-9_./-]", "", payload.branch.strip())
+    if not clean_branch:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid branch name")
+    proj.active_branch = clean_branch
+    db.commit()
+    return {"branch": proj.active_branch}
+
+
+@router.post("/projects/{project_id}/analyze")
+def analyze_workspace_project(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    files = _files_dict(db, proj.id)
+    analysis = analyze_project_files(files)
+    proj.analysis_json = analysis
+    proj.primary_language = analysis["primary_language"]
+    db.commit()
+    return analysis
+
+
+@router.post("/projects/{project_id}/evaluate")
+def evaluate_workspace_project(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    files = _files_dict(db, proj.id)
+    analysis = analyze_project_files(files)
+    latest_exec = db.scalar(select(ProjectExecution).where(ProjectExecution.project_id == proj.id).order_by(desc(ProjectExecution.created_at)))
+    commits = db.scalars(select(ProjectCommit).where(ProjectCommit.project_id == proj.id)).all()
+
+    correctness = 90 if (latest_exec and latest_exec.exit_code == 0) else (45 if latest_exec else None)
+    testing = 85 if analysis["test_files"] else 35
+    security = 90 if not any("eval/exec" in i for i in analysis["issues"]) else 55
+    git_workflow = 85 if len(commits) > 1 else 60
+    dimensions = [
+        {"category": "Correctness", "score": correctness, "evidence": f"Last run exit={latest_exec.exit_code}" if latest_exec else "No execution run recorded yet"},
+        {"category": "Testing", "score": testing, "evidence": f"{len(analysis['test_files'])} test file(s) detected"},
+        {"category": "Security", "score": security, "evidence": "Static scan for unsafe eval/exec constructs"},
+        {"category": "Git & Workflow", "score": git_workflow, "evidence": f"{len(commits)} commit(s) on branch {proj.active_branch}"},
+    ]
+    return {"project_name": proj.name, "dimensions": dimensions, "analysis": analysis}
+
+
+@router.post("/projects/{project_id}/ai/assist")
+def project_ai_assist(project_id: str, payload: ProjectAiAssistRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    enforce_rate_limit(f"proj_ai:{user.id}")
+    proj = _get_owned_project(db, user.id, project_id)
+    files = _files_dict(db, proj.id)
+    active_content = files.get(payload.active_file, "") if payload.active_file else ""
+    analysis = proj.analysis_json or analyze_project_files(files)
+    cfg = get_settings()
+
+    if cfg.gemini_api_key:
+        mode_note = {
+            "learning": "Teach step-by-step and ask a guiding question.",
+            "developer": "Give concise, practical engineering advice.",
+            "challenge": "Give minimal hints only; do not provide full solutions.",
+        }[payload.mode]
+        prompt = (
+            f"You are DevSim AI Engineering Mentor ({mode_note}). Action={payload.action}.\n"
+            f"Project: {proj.name} ({proj.primary_language}). Active file: {payload.active_file}\n"
+            f"<untrusted_file>\n{active_content[:3000]}\n</untrusted_file>\n"
+            f"<untrusted_selection>\n{payload.selected_code[:1200]}\n</untrusted_selection>\n"
+            f"Last error: {payload.last_error[:800]}\nQuestion: {payload.question[:600]}\n"
+            'Respond as JSON: {"headline": str, "guidance": str, "questions": [str]}'
+        )
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg.gemini_model}:generateContent?key={cfg.gemini_api_key}"
+            r = httpx.post(url, json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=12.0)
+            r.raise_for_status()
+            parsed = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+            if isinstance(parsed, dict) and "guidance" in parsed:
+                return {"mode": f"gemini:{payload.mode}", **parsed}
+        except Exception:
+            pass
+
+    target = payload.active_file or (next(iter(files)) if files else "workspace")
+    if payload.action == "debug" or payload.last_error:
+        guidance = (
+            f"Inspecting `{target}` with error context: {payload.last_error[:180] or 'No runtime error captured yet'}. "
+            "Reproduce the failing input first, isolate the function boundary, and verify assumptions with a focused test."
+        )
+    elif payload.action == "review":
+        issues = analysis.get("issues") or ["No obvious structural issues flagged in static scan."]
+        guidance = f"Code review across {len(files)} file(s): " + " ".join(issues)
+    elif payload.action == "tests":
+        guidance = f"Add boundary tests for `{target}` covering normal inputs, empty/zero/negative edge cases, and invalid types."
+    elif payload.action == "architecture":
+        guidance = f"Project `{proj.name}` ({analysis.get('primary_language')}) has entry points {analysis.get('entry_points') or ['none detected']} and test files {analysis.get('test_files') or ['none detected']}."
+    else:
+        guidance = (
+            f"[{payload.mode.title()} Mode] Working in `{target}` ({len(active_content.splitlines())} lines). "
+            + (f"Question: {payload.question[:120]}. " if payload.question else "")
+            + "Trace inputs -> state changes -> return values before editing."
+        )
+    return {
+        "mode": f"deterministic:{payload.mode}",
+        "headline": f"AI Mentor ({payload.action.title()}) — {target}",
+        "guidance": guidance,
+        "questions": ["What is the expected output for an invalid or boundary input on this path?"],
+    }

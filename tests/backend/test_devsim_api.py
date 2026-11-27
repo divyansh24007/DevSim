@@ -314,3 +314,72 @@ def test_readiness_probe_request_id_and_behavioral_checker(client: TestClient):
     assert res["status"] == "failed"
     floor_chk = next(c for c in res["checks"] if c["id"] == "normalizes_page_to_integer")
     assert floor_chk["status"] == "failed"
+
+
+def test_codelab2_projects_sandbox_git_zip_security_and_isolation(client: TestClient):
+    import base64
+    import io
+    import zipfile
+
+    stu_hdr = _auth_header(client, "student")
+    other_reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": "peer2@devsim.demo", "display_name": "Peer Two", "password": "strongpassword123"},
+    )
+    assert other_reg.status_code == 201
+    other_hdr = {"Authorization": f"Bearer {other_reg.json()['access_token']}"}
+
+    caps = client.get("/api/v1/runtime/capabilities")
+    assert caps.status_code == 200
+    assert caps.json()["runtimes"]["python"] is True
+
+    created = client.post(
+        "/api/v1/projects",
+        headers=stu_hdr,
+        json={"name": "Order Engine", "template": "python-api"},
+    )
+    assert created.status_code == 201
+    pid = created.json()["project"]["id"]
+
+    # Cross-user isolation
+    assert client.get(f"/api/v1/projects/{pid}", headers=other_hdr).status_code == 404
+
+    # Path traversal blocked
+    assert client.post(f"/api/v1/projects/{pid}/files", headers=stu_hdr, json={"path": "../secret.txt", "content": "x"}).status_code == 403
+
+    # Real isolated Python execution does not leak DEVSIM_JWT_SECRET
+    client.post(
+        f"/api/v1/projects/{pid}/files",
+        headers=stu_hdr,
+        json={"path": "check_env.py", "content": "import os\nprint('LEAK' if 'DEVSIM_JWT_SECRET' in os.environ else 'CLEAN')\n"},
+    )
+    exec_res = client.post(f"/api/v1/projects/{pid}/execute", headers=stu_hdr, json={"command": "python", "entry_point": "check_env.py"})
+    assert exec_res.status_code == 200
+    assert exec_res.json()["exit_code"] == 0
+    assert "CLEAN" in exec_res.json()["stdout"]
+
+    # Real unittest execution
+    test_res = client.post(f"/api/v1/projects/{pid}/execute", headers=stu_hdr, json={"command": "unittest"})
+    assert test_res.status_code == 200
+    assert test_res.json()["exit_code"] == 0
+
+    # Git diff, commit, branch, and evaluation
+    git_before = client.get(f"/api/v1/projects/{pid}/git", headers=stu_hdr).json()
+    assert "check_env.py" in git_before["modified_files"]
+    assert client.post(f"/api/v1/projects/{pid}/git/commit", headers=stu_hdr, json={"message": "feat: add env check"}).status_code == 201
+    assert client.post(f"/api/v1/projects/{pid}/git/branch", headers=stu_hdr, json={"branch": "feat/tests"}).json()["branch"] == "feat/tests"
+    eval_res = client.post(f"/api/v1/projects/{pid}/evaluate", headers=stu_hdr).json()
+    assert any(d["category"] == "Correctness" and d["score"] == 90 for d in eval_res["dimensions"])
+
+    # Malicious ZIP traversal rejected
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("../../evil.py", "print(1)")
+    bad_zip = base64.b64encode(buf.getvalue()).decode()
+    assert client.post("/api/v1/projects/import/zip", headers=stu_hdr, json={"filename": "bad.zip", "content_base64": bad_zip}).status_code == 403
+
+    # Workspace settings persistence
+    patched = client.patch("/api/v1/workspace/settings", headers=stu_hdr, json={"font_size": 15, "ai_mode": "developer"})
+    assert patched.status_code == 200
+    assert patched.json()["font_size"] == 15
+    assert patched.json()["ai_mode"] == "developer"

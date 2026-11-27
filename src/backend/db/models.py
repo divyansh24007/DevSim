@@ -249,3 +249,72 @@ class AuditLog(Base):
     resource_id: Mapped[str] = mapped_column(String(64))
     metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class WorkspaceProject(Base):
+    __tablename__ = "workspace_projects"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    source_kind: Mapped[str] = mapped_column(String(24), default="template")
+    source_ref: Mapped[str] = mapped_column(String(255), default="")
+    primary_language: Mapped[str] = mapped_column(String(32), default="python")
+    active_branch: Mapped[str] = mapped_column(String(80), default="main")
+    analysis_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ProjectFile(Base):
+    __tablename__ = "project_files"
+    __table_args__ = (UniqueConstraint("project_id", "path", name="uq_project_file_path"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("workspace_projects.id", ondelete="CASCADE"), index=True)
+    path: Mapped[str] = mapped_column(String(320))
+    content: Mapped[str] = mapped_column(Text, default="")
+    language: Mapped[str] = mapped_column(String(32), default="plaintext")
+    is_binary: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ProjectCommit(Base):
+    __tablename__ = "project_commits"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("workspace_projects.id", ondelete="CASCADE"), index=True)
+    branch: Mapped[str] = mapped_column(String(80), default="main")
+    commit_sha: Mapped[str] = mapped_column(String(40), index=True)
+    message: Mapped[str] = mapped_column(String(240))
+    files_snapshot_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class ProjectExecution(Base):
+    __tablename__ = "project_executions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("workspace_projects.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    command: Mapped[str] = mapped_column(String(200))
+    language: Mapped[str] = mapped_column(String(32), default="python")
+    exit_code: Mapped[int] = mapped_column(Integer, default=0)
+    stdout: Mapped[str] = mapped_column(Text, default="")
+    stderr: Mapped[str] = mapped_column(Text, default="")
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    timed_out: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class UserWorkspaceSettings(Base):
+    __tablename__ = "user_workspace_settings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    font_size: Mapped[int] = mapped_column(Integer, default=13)
+    tab_size: Mapped[int] = mapped_column(Integer, default=2)
+    word_wrap: Mapped[bool] = mapped_column(Boolean, default=False)
+    minimap: Mapped[bool] = mapped_column(Boolean, default=False)
+    theme: Mapped[str] = mapped_column(String(24), default="devsim-teal")
+    auto_save: Mapped[bool] = mapped_column(Boolean, default=True)
+    ai_mode: Mapped[str] = mapped_column(String(24), default="learning")
+    open_tabs_json: Mapped[list] = mapped_column(JSON, default=list)
+    active_project_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

@@ -158,14 +158,17 @@
     const snap = latestSnapshot();
     const run = latestRun();
     const tabs = [
+      { id: "ide", label: "Code Lab 2.0 (IDE)" },
       { id: "sprint", label: "Virtual Company (NovaCart)" },
-      { id: "lab", label: "Code Lab (BUG-101)" },
+      { id: "lab", label: "Challenge Lab (BUG-101)" },
       { id: "portfolio", label: "Readiness & Portfolio" },
       { id: "mentors", label: "Multi-Agent AI (7)" },
       { id: "community", label: "Viva & Peer Q&A" },
       { id: "faculty", label: "Cohorts & Stack" },
     ];
-    const bodyHtml = ws.activeTab === "sprint"
+    const bodyHtml = ws.activeTab === "ide" && window.DevSimCodeLab2
+      ? DevSimCodeLab2.renderHtml(ws)
+      : ws.activeTab === "sprint"
       ? DevSimViews.renderSprintBoardHtml(ws)
       : ws.activeTab === "lab"
       ? DevSimViews.renderSimulationLabHtml({ ws, snap, run, dirty: isDirty(), current: isRunCurrent(run), labViewMode, isBusyRunning, isOnline: isLive })
@@ -280,7 +283,12 @@
     if (resetBtn) resetBtn.addEventListener("click", () => openResetModal(resetBtn));
     bindLabEditorEvents(root);
     bindSecondaryTabEvents(root);
+    if (ws.activeTab === "ide" && window.DevSimCodeLab2) {
+      ensureMonacoLoaded().then(() => DevSimCodeLab2.bindEvents(root, ws, { renderWorkspace, setToast }));
+    }
   }
+
+  window.addEventListener("devsim:rerender-ws", () => renderWorkspace());
 
   function openFileTab(filePath) {
     ws.openTabs = Array.isArray(ws.openTabs) ? ws.openTabs.slice() : ["src/services/pagination.ts"];
