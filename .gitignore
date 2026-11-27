@@ -1,0 +1,51 @@
+# Environment Variables, Secrets & Keys (never commit real values)
+.env
+.env.*
+*.env
+!config/backend.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+*credentials*
+.secrets/
+
+# Local SQLite Databases & Runtime Data
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+src/backend/devsim.db
+*.log
+
+# Python Virtual Environments & Bytecode / Test Caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Build Outputs
+node_modules/
+dist/
+build/
+npm-debug.log*
+
+# OS, Editor & Temporary Files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*.tmp

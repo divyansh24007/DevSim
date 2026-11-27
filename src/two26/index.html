@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevSim — AI-Powered Engineering Readiness &amp; Virtual Internship Platform</title>
+  <meta
+    name="description"
+    content="Don't just learn to code. Learn to engineer software. AI-powered virtual software company, brownfield simulation lab, specialized AI agents, and evidence-based readiness portfolio."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19' fill='%232E5E55' stroke='%230E0E0E' stroke-width='2'/%3E%3Crect x='9' y='10' width='22' height='20' rx='5' fill='none' stroke='%23F3E7D3' stroke-width='2.2'/%3E%3Cpath d='M13 17l4 3.5-4 3.5' fill='none' stroke='%238FB7A9' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M19.5 24h6' fill='none' stroke='%23F3E7D3' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"
+  />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Antonio:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/two26/base.css" />
+  <link rel="stylesheet" href="/two26/sections.css" />
+  <link rel="stylesheet" href="/two26/workspace.css" />
+  <link rel="stylesheet" href="/two26/bottom.css" />
+  <link rel="stylesheet" href="/two26/motion.css" />
+</head>
+<body>
+  <div id="scroll-progress-bar" class="scroll-progress-bar" aria-hidden="true"></div>
+  <!-- Fixed Top Brand Bar + Lower Section Sub-Header -->
+  <header class="site-nav" id="site-nav">
+    <div class="nav-top-row">
+      <a href="#hero" class="nav-logo" aria-label="DevSim home">
+        <span class="nav-logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="5" width="28" height="26" rx="6" stroke="#F3E7D3" stroke-width="2.4" />
+            <path d="M11 14 L16 18 L11 22" stroke="#8FB7A9" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M19 22 H25" stroke="#F3E7D3" stroke-width="2.6" stroke-linecap="round" />
+          </svg>
+        </span>
+        <span>DEV SIM</span>
+      </a>
+
+      <div class="nav-right">
+        <button type="button" class="talk-btn" data-open-lab>
+          <span>Open Code Lab</span>
+          <span class="talk-arrow" aria-hidden="true">↗</span>
+        </button>
+        <button type="button" id="mobile-menu-btn" class="mobile-toggle" aria-label="Open menu" aria-expanded="false">
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="nav-subbar" id="nav-subbar" aria-label="Section navigation">
+      <a href="#about" class="subnav-pill is-active" data-cohort-target="about" style="--c-accent:#2E5E55;--c-soft:rgba(46,94,85,0.14)">
+        <span class="cohort-dot" aria-hidden="true"></span><span>Overview</span>
+      </a>
+      <a href="#work" class="subnav-pill" data-cohort-target="work" style="--c-accent:#B85D3B;--c-soft:rgba(184,93,59,0.14)">
+        <span class="cohort-dot" aria-hidden="true"></span><span>Modules</span>
+      </a>
+      <a href="#workspace" class="subnav-pill" data-cohort-target="workspace" style="--c-accent:#18795B;--c-soft:rgba(24,121,91,0.14)">
+        <span class="cohort-dot" aria-hidden="true"></span><span>Code Lab</span>
+      </a>
+      <a href="#services" class="subnav-pill" data-cohort-target="services" style="--c-accent:#2A5C8A;--c-soft:rgba(42,92,138,0.14)">
+        <span class="cohort-dot" aria-hidden="true"></span><span>Workflow</span>
+      </a>
+      <a href="#testimonials" class="subnav-pill" data-cohort-target="testimonials" style="--c-accent:#1F6E5D;--c-soft:rgba(31,110,93,0.14)">
+        <span class="cohort-dot" aria-hidden="true"></span><span>Safeguards</span>
+      </a>
+      <a href="#faq" class="subnav-pill" data-cohort-target="faq" style="--c-accent:#8A6024;--c-soft:rgba(138,96,36,0.14)">
+        <span class="cohort-dot" aria-hidden="true"></span><span>FAQ</span>
+      </a>
+    </nav>
+  </header>
+
+  <!-- Mobile Full-Screen Menu -->
+  <div id="ham-navbar" class="ham-navbar" aria-hidden="true">
+    <nav class="ham-links">
+      <a href="#workspace" data-open-lab data-close-mobile>Open Code Lab</a>
+      <a href="#work" data-close-mobile>Modules</a>
+      <a href="#services" data-close-mobile>How it Works</a>
+      <a href="#faq" data-close-mobile>FAQ</a>
+      <button type="button" class="talk-btn" data-open-contact data-close-mobile>
+        <span>Architecture &amp; Stack</span>
+        <span class="talk-arrow" aria-hidden="true">↗</span>
+      </button>
+    </nav>
+    <p class="ham-hours">AI-Powered Engineering Readiness Platform</p>
+  </div>
+
+  <main class="page" id="page-scroller">
+    <!-- 1. Hero Section (#8FB7A9 Soft Mint Sage — Full Viewport Height) -->
+    <section id="hero" class="hero-section">
+      <div id="hero-edge-loops" class="hero-edge-loops" aria-hidden="true"></div>
+
+      <div class="hero-inner">
+        <div class="hero-headline-wrap">
+          <p class="hero-app-banner">DEVSIM • AI ENGINEERING READINESS PLATFORM</p>
+          <h1 class="hero-title" aria-label="Don't just learn to code. Learn to engineer software.">
+            <span class="hero-line-mask"><span class="reveal-line">LEARN TO ENGINEER</span></span>
+            <span class="hero-line-mask"><span class="reveal-line">REAL SOFTWARE</span></span>
+          </h1>
+          <p class="hero-motive">
+            Move beyond isolated toy puzzles into brownfield engineering—triage realistic sprint issues, debug existing codebases, pass deterministic checks, and defend your pull requests with Socratic AI mentors.
+          </p>
+        </div>
+
+        <div id="hero-illustration" class="hero-illustration" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- 2. Problem Statement & Positioning, Marquee & Continuous Preview Strip (#F3E7D3 Warm Cream) -->
+    <section id="about" class="about-section">
+      <div class="container">
+        <p class="eyebrow about-eyebrow">EXECUTIVE SUMMARY • BROWNFIELD OVER TOY PUZZLES</p>
+
+        <div class="about-stage">
+          <button type="button" class="tilted-pill pill-orange about-pill-1" data-ws-jump="lab">Brownfield codebase debugging</button>
+          <button type="button" class="tilted-pill pill-orange about-pill-2" data-ws-jump="mentors">Socratic mentor + deterministic tests</button>
+          <button type="button" class="tilted-pill pill-orange about-pill-3" data-ws-jump="portfolio">Evidence-based readiness portfolio</button>
+
+          <p id="about-reveal-text" class="about-statement">
+            Fresh graduates often excel at academic exercises yet miss real industry habits: reading unfamiliar codebases, debugging failures, testing edge cases, opening pull requests, and verifying AI code—so DevSim places learners inside a simulated engineering team.
+          </p>
+        </div>
+      </div>
+
+      <div class="marquee-ribbon" aria-hidden="true">
+        <svg viewBox="0 0 1440 230" preserveAspectRatio="none" class="marquee-svg">
+          <defs>
+            <path id="two26-curve" d="M -120 132 Q 360 28 720 116 T 1560 98" />
+          </defs>
+          <path d="M -120 132 Q 360 28 720 116 T 1560 98" fill="none" stroke="#F3E7D3" stroke-width="112" stroke-linecap="round" />
+          <path id="marquee-ribbon-stroke" d="M -120 132 Q 360 28 720 116 T 1560 98" fill="none" stroke="#2E5E55" stroke-width="84" stroke-linecap="round" />
+          <text class="marquee-text" dy="11">
+            <textPath id="marquee-textpath" href="#two26-curve" startOffset="0%">
+              VIRTUAL COMPANY → TRIAGE BUG → DEBUG CODEBASE → RUN TESTS → SUBMIT PR → READINESS &amp; VIVA • VIRTUAL COMPANY → TRIAGE BUG → DEBUG CODEBASE → RUN TESTS → SUBMIT PR → READINESS &amp; VIVA • VIRTUAL COMPANY → TRIAGE BUG → DEBUG CODEBASE → RUN TESTS → SUBMIT PR → READINESS &amp; VIVA •
+            </textPath>
+          </text>
+        </svg>
+      </div>
+
+      <div id="showcase-band" class="showcase-band">
+        <div class="container showcase-head-row">
+          <div class="showcase-heading-group">
+            <span class="showcase-title">WORKFLOW IN PICTURES</span>
+          </div>
+          <div class="showcase-controls">
+            <span id="showcase-counter" class="mono showcase-counter">01 / 06</span>
+            <button type="button" id="showcase-prev" class="showcase-step-btn" aria-label="Previous workflow stage">‹</button>
+            <button type="button" id="showcase-next" class="showcase-step-btn" aria-label="Next workflow stage">›</button>
+            <div class="showcase-bar-track" aria-hidden="true">
+              <div id="showcase-bar-fill" class="showcase-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+        <div id="showcase-viewport" class="showcase-slider-wrap">
+          <div id="showcase-slider" class="showcase-slider"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Core Platform Modules (Concept Report Sections 4.1–4.6) -->
+    <section id="work" class="work-section">
+      <div class="container">
+        <div class="section-head-split">
+          <p class="eyebrow">Concept &amp; Technical Report • 6 Integrated Platform Modules</p>
+          <h2 class="display-xl">Platform Modules</h2>
+        </div>
+
+        <div id="projects-grid" class="projects-grid"></div>
+
+        <div class="projects-cta-block">
+          <button type="button" class="tilted-pill pill-orange cta-pill-1" data-ws-jump="sprint">E-commerce checkout sprint</button>
+          <button type="button" class="tilted-pill pill-orange cta-pill-2" data-ws-jump="portfolio">8 weighted competencies</button>
+          <button type="button" class="tilted-pill pill-orange cta-pill-3" data-ws-jump="community">Verify comprehension via Viva</button>
+
+          <h3 class="display-lg cta-heading">
+            TURN ACADEMIC KNOWLEDGE INTO DEMONSTRABLE ENGINEERING CAPABILITY.
+          </h3>
+
+          <button type="button" id="launch-workspace-btn" class="dark-cta-btn">
+            <span>Open Code Lab</span>
+            <span class="talk-arrow" aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Interactive Simulation Workspace -->
+    <section id="workspace" class="workspace-section" aria-label="DevSim Interactive Simulation Workspace">
+      <div class="container">
+        <div id="workspace-root"></div>
+      </div>
+    </section>
+
+    <!-- 5. 7-Stage Workflow + Winding Path SVG -->
+    <section id="services" class="services-section">
+      <div class="container">
+        <div class="section-head-center">
+          <p class="eyebrow">Report Sections 5 &amp; 6 • E-Commerce Checkout Scenario</p>
+          <h2 class="display-xl">HOW DEVSIM WORKS</h2>
+        </div>
+
+        <div class="services-canvas">
+          <svg class="services-path-svg" viewBox="0 0 920 1160" preserveAspectRatio="none" aria-hidden="true">
+            <path
+              id="services-winding-path"
+              d="M 460 18 C 760 80, 790 190, 440 245 C 120 295, 110 420, 460 465 C 790 505, 810 620, 460 680 C 120 735, 130 860, 470 920 C 750 970, 680 1090, 460 1135"
+              fill="none"
+              stroke="#2E5E55"
+              stroke-width="3.5"
+              stroke-linecap="round"
+            />
+            <circle id="services-path-dot" cx="460" cy="18" r="9" fill="#217A67" stroke="#F3E7D3" stroke-width="3.5" />
+          </svg>
+
+          <div id="services-list" class="services-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Safety, Risks & Methodology -->
+    <section id="testimonials" class="testimonials-outer">
+      <div class="container testimonials-head">
+        <p class="eyebrow">ARCHITECTURE, RISK &amp; SAFEGUARDS</p>
+        <h2 class="display-xl">SAFE &amp; EVIDENCE-BASED</h2>
+      </div>
+
+      <div class="testimonials-panel">
+        <div class="container testimonials-stage-wrap">
+          <div id="testimonials-stack" class="testimonials-stack" tabindex="0" aria-label="Safety and methodology cards — click or use arrow keys to cycle"></div>
+          <div id="testimonials-dashes" class="testimonials-dashes" role="tablist" aria-label="Safeguard cards"></div>
+        </div>
+      </div>
+
+      <div id="custom-cursor" class="custom-cursor" aria-hidden="true">↓</div>
+    </section>
+
+    <!-- 7. FAQ Chat Section (#F3E7D3 Warm Cream) -->
+    <section id="faq" class="faq-section">
+      <div class="container faq-grid">
+        <div class="faq-left">
+          <p class="eyebrow">Project Concept &amp; Technical Report (Nov 2026)</p>
+          <h2 class="display-xl">THINGS YOU MIGHT ASK</h2>
+          <div id="faq-cat-illustration" class="faq-cat-wrap" aria-hidden="true"></div>
+        </div>
+
+        <div id="faq-list" class="faq-list" role="region" aria-label="Questions and answers"></div>
+      </div>
+    </section>
+
+    <!-- 8. Footer (#2E5E55 Pine Teal with #5A8A7A Swirl Linework) -->
+    <footer class="site-footer">
+      <div id="footer-swirls" class="footer-swirls" aria-hidden="true"></div>
+
+      <div class="container footer-content">
+        <div class="footer-main-grid">
+          <div class="footer-lead">
+            <div class="footer-brand">
+              <span class="nav-logo-mark nav-logo-mark-lg" aria-hidden="true">
+                <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="4" y="5" width="28" height="26" rx="6" stroke="#F3E7D3" stroke-width="2.4" />
+                  <path d="M11 14 L16 18 L11 22" stroke="#8FB7A9" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M19 22 H25" stroke="#F3E7D3" stroke-width="2.6" stroke-linecap="round" />
+                </svg>
+              </span>
+              <span class="nav-logo logo-white">DEV SIM</span>
+            </div>
+            <h2 class="footer-heading">Don’t just learn to code. Learn to engineer software.</h2>
+            <button type="button" class="talk-btn" data-open-lab>
+              <span>Launch Brownfield Code Lab</span>
+              <span class="talk-arrow talk-arrow-white" aria-hidden="true">↗</span>
+            </button>
+            <div class="footer-email-block">
+              <p class="footer-label">Platform Vision • Prepared Nov 2026</p>
+              <span class="footer-link">AI-Powered Engineering Readiness &amp; Virtual Internship Platform</span>
+            </div>
+          </div>
+
+          <div>
+            <p class="footer-label">Interactive Modules</p>
+            <div class="footer-link-stack">
+              <a href="#workspace" class="footer-link" data-ws-tab="sprint">Virtual Company (NovaCart)</a>
+              <a href="#workspace" class="footer-link" data-ws-tab="lab">Code Lab (BUG-101)</a>
+              <a href="#workspace" class="footer-link" data-ws-tab="portfolio">Readiness Portfolio (PR-101)</a>
+            </div>
+          </div>
+
+          <div>
+            <p class="footer-label">Architecture &amp; Model</p>
+            <div class="footer-link-stack">
+              <button type="button" class="footer-link-btn" data-open-contact>System Stack &amp; Roadmap ↗</button>
+              <a href="#services" class="footer-link">7-Stage E-Commerce Workflow</a>
+              <a href="#faq" class="footer-link">Concept Report FAQ</a>
+            </div>
+          </div>
+        </div>
+
+        <div id="footer-mega-word" class="footer-mega-word" aria-hidden="true">DEV SIM</div>
+
+        <div class="footer-bottom">
+          <span>Deterministic checks primary • AI review advisory</span>
+          <span>8 Proposed Competency Weights (20/20/15/15/10/10/5/5)</span>
+          <span>Students • Universities • Employers</span>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <!-- Full-Screen "Technical Architecture & Roadmap" Overlay -->
+  <div id="contact-overlay" class="contact-overlay" role="dialog" aria-modal="true" aria-labelledby="contact-overlay-title" aria-hidden="true">
+    <div class="contact-overlay-top">
+      <span class="nav-logo logo-white">
+        <span class="nav-logo-mark nav-logo-mark-lg" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="5" width="28" height="26" rx="6" stroke="#F3E7D3" stroke-width="2.4" />
+            <path d="M11 14 L16 18 L11 22" stroke="#8FB7A9" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M19 22 H25" stroke="#F3E7D3" stroke-width="2.6" stroke-linecap="round" />
+          </svg>
+        </span>
+        <span>DEV SIM</span>
+      </span>
+      <button type="button" id="close-contact-btn" class="overlay-close-btn" aria-label="Close architecture overlay">Close ×</button>
+    </div>
+
+    <div class="contact-overlay-body">
+      <h2 id="contact-overlay-title" class="display-xl text-white">ARCHITECTURE &amp; 5-PHASE ROADMAP</h2>
+      <p class="contact-sub">
+        Student → Next.js + Monaco → FastAPI → Project / Ticket / Submission Services ↔ AI Orchestrator (7 Specialized Agents) → Isolated Code Runner + Tests → PostgreSQL → Readiness Profile.
+      </p>
+
+      <div class="contact-details-grid">
+        <div>
+          <p class="footer-label">Section 7 • Production Stack</p>
+          <p class="contact-detail-copy">Next.js, TypeScript, Tailwind + shadcn/ui, Framer Motion, Monaco Editor, FastAPI, PostgreSQL / Supabase, Gemini API, Recharts.</p>
+        </div>
+        <div>
+          <p class="footer-label">Section 7.2 • Execution &amp; VCS</p>
+          <p class="contact-detail-copy">WebContainers for Node.js &amp; isolated sandboxes with timeouts/quotas, Vitest / Pytest, Git &amp; GitHub PR workflows, server-side keys.</p>
+        </div>
+        <div>
+          <p class="footer-label">Section 14 • Roadmap (Phases 1–5)</p>
+          <p class="contact-detail-copy">MVP (1 sprint) → Learning Platform → University Cohorts → Employer B2B Assessments → Multi-Domain (AI/ML, Data, Security, DevOps).</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="contact-illustration" class="contact-illustration" aria-hidden="true"></div>
+  </div>
+
+  <!-- Shared Accessible Modal (Reset Demo Confirmation, Submit Demo PR, Module Detail) -->
+  <div id="work-modal" class="work-modal" role="dialog" aria-modal="true" aria-labelledby="work-modal-title" aria-hidden="true">
+    <div class="work-modal-card">
+      <button type="button" id="close-work-modal" class="work-modal-close" aria-label="Close modal">×</button>
+      <div id="work-modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/two26/data.js"></script>
+  <script src="/two26/illustrations.js"></script>
+  <script src="/two26/domain.js"></script>
+  <script src="/two26/api.js"></script>
+  <script src="/two26/views.js"></script>
+  <script src="/two26/workspace.js"></script>
+  <script src="/two26/app.js"></script>
+  <script src="/two26/motion.js"></script>
+</body>
+</html>

@@ -1,0 +1,476 @@
+// Full-Stack Workspace Controller (FastAPI REST/SSE Sync + Local Fallback)
+
+(function () {
+  const adapter = createStorageAdapter();
+  const initialLoad = adapter.load();
+  const ws = initialLoad.data;
+  const prefs = DevSimApi.loadPersonaPrefs();
+  ws.personaRole = ws.personaRole || prefs.role;
+  ws.selectedTrack = ws.selectedTrack || prefs.track;
+  ws.portfolio = ws.portfolio || null;
+  ws.latestViva = ws.latestViva || null;
+  ws.mentorsCatalog = ws.mentorsCatalog || DEVSIM_P1_DATA.mentors;
+  ws.facultyCohort = ws.facultyCohort || null;
+  ws.agentQuestion = ws.agentQuestion || "";
+  ws.hintsByStage = ws.hintsByStage || DEVSIM_HINTS.slice();
+
+  let storageNotice = initialLoad.notice || "";
+  let toast = null; // { text: string, isErr: boolean }
+  let labViewMode = "editor";
+  let isBusyRunning = false;
+  let backendBooted = false;
+
+  const latestSnapshot = () => ws.snapshots[ws.snapshots.length - 1];
+  const latestRun = () => ws.runs[ws.runs.length - 1] || null;
+  const isDirty = () => ws.currentBuffer !== latestSnapshot().files["src/services/pagination.ts"];
+  const isRunCurrent = (run) => Boolean(run && !isDirty() && run.snapshotHash === latestSnapshot().contentHash);
+
+  function setToast(text, isErr = false) {
+    toast = text ? { text, isErr } : null;
+  }
+
+  function persistState() {
+    const res = adapter.save(ws);
+    if (!res.ok) storageNotice = res.notice;
+  }
+
+  async function refreshSprintAndPortfolio() {
+    if (!DevSimApi.isOnline()) return;
+    const [sprint, port] = await Promise.all([
+      DevSimApi.getSprint("student"),
+      DevSimApi.getPortfolio("student"),
+    ]);
+    ws.orgName = sprint.organization;
+    ws.sprintTitle = sprint.title || sprint.sprint_title;
+    ws.tickets = mapSprintTickets(sprint.tickets);
+    ws.portfolio = port;
+    ws.latestViva = port.latest_viva || null;
+    ws.submittedPr = (port.pull_requests && port.pull_requests[0]) || null;
+  }
+
+  async function ensureTicketStarted() {
+    if (!DevSimApi.isOnline()) {
+      const t = ws.tickets.find((x) => x.id === "BUG-101");
+      if (t && t.status === "ready") t.status = "investigating";
+      return null;
+    }
+    const wasDirty = isDirty();
+    const res = await DevSimApi.startTicket("student", "BUG-101");
+    const snap = res.snapshot;
+    const serverSnap = { id: snap.id, ticketId: "BUG-101", version: snap.version, files: snap.files, contentHash: snap.content_hash, createdAt: `Server snapshot v${snap.version}` };
+    const existingIdx = ws.snapshots.findIndex((s) => s.id === serverSnap.id);
+    if (existingIdx >= 0) ws.snapshots[existingIdx] = serverSnap;
+    else ws.snapshots = [serverSnap];
+    if (!wasDirty) ws.currentBuffer = serverSnap.files["src/services/pagination.ts"];
+    if (res.latest_run && (!wasDirty || ws.runs.length <= 1)) ws.runs = [mapRunOut(res.latest_run)];
+    await refreshSprintAndPortfolio();
+    return res;
+  }
+
+  async function bootBackendSync() {
+    if (backendBooted) return;
+    backendBooted = true;
+    try {
+      const sess = await DevSimApi.initSession(ws.personaRole, ws.selectedTrack);
+      if (!sess.ok) { renderWorkspace(); return; }
+      ws.orgName = sess.sprint.organization;
+      ws.sprintTitle = sess.sprint.sprint_title;
+      ws.tickets = mapSprintTickets(sess.sprint.tickets);
+      const [mentors, posts, port] = await Promise.all([
+        DevSimApi.getMentors(),
+        DevSimApi.getCommunityPosts(ws.communityTrack),
+        DevSimApi.getPortfolio("student"),
+      ]);
+      if (Array.isArray(mentors) && mentors.length) ws.mentorsCatalog = mentors;
+      if (Array.isArray(posts)) ws.demoPosts = posts;
+      ws.portfolio = port;
+      ws.latestViva = port.latest_viva || null;
+      ws.submittedPr = (port.pull_requests && port.pull_requests[0]) || null;
+      const t101 = ws.tickets.find((t) => t.id === "BUG-101");
+      if ((t101 && t101.status !== "ready") || ws.activeTab === "lab") await ensureTicketStarted();
+      if (ws.personaRole === "faculty") ws.facultyCohort = await DevSimApi.getFacultyCohorts("faculty");
+      persistState();
+    } catch { /* fallback locally */ }
+    renderWorkspace();
+  }
+
+  async function saveCurrentSnapshot() {
+    const prev = latestSnapshot();
+    if (!isDirty()) return { ok: true, snapshot: prev, unchanged: true };
+    if (DevSimApi.isOnline()) {
+      if (!prev || String(prev.id).startsWith("snap-")) await ensureTicketStarted();
+      const s = await DevSimApi.saveSnapshot("student", "BUG-101", { "src/services/pagination.ts": ws.currentBuffer });
+      const snap = { id: s.id, ticketId: "BUG-101", version: s.version, files: s.files, contentHash: s.content_hash, createdAt: `Server v${s.version}` };
+      if (!ws.snapshots.some((x) => x.id === snap.id)) ws.snapshots.push(snap);
+      persistState();
+      return { ok: true, snapshot: snap };
+    }
+    const nextVersion = prev.version + 1;
+    const files = { ...prev.files, "src/services/pagination.ts": ws.currentBuffer };
+    const snap = { id: `snap-${ws.submissionGeneration}-${nextVersion}`, ticketId: "BUG-101", version: nextVersion, files, contentHash: computeContentHash(files), createdAt: `Local v${nextVersion}` };
+    ws.snapshots.push(snap);
+    persistState();
+    return { ok: true, snapshot: snap };
+  }
+
+  async function handleRunChecks() {
+    if (isBusyRunning) return;
+    isBusyRunning = true;
+    setToast("");
+    renderWorkspace();
+    try {
+      await saveCurrentSnapshot();
+      const snap = latestSnapshot();
+      if (DevSimApi.isOnline()) {
+        const run = await DevSimApi.runChecks("student", snap.id);
+        await DevSimApi.streamRun("student", run.id).catch(() => "");
+        ws.runs.push(mapRunOut(run));
+      } else {
+        await new Promise((r) => setTimeout(r, 150));
+        ws.runs.push(runStaticExerciseChecks(snap));
+      }
+      persistState();
+    } catch (err) {
+      setToast(err.message || "Check execution failed.", true);
+    } finally {
+      isBusyRunning = false;
+      renderWorkspace();
+    }
+  }
+
+  function renderWorkspace() {
+    const root = document.getElementById("workspace-root");
+    if (!root) return;
+    const isLive = DevSimApi.isOnline();
+    const snap = latestSnapshot();
+    const run = latestRun();
+    const tabs = [
+      { id: "sprint", label: "Virtual Company (NovaCart)" },
+      { id: "lab", label: "Code Lab (BUG-101)" },
+      { id: "portfolio", label: "Readiness & Portfolio" },
+      { id: "mentors", label: "Multi-Agent AI (7)" },
+      { id: "community", label: "Viva & Peer Q&A" },
+      { id: "faculty", label: "Cohorts & Stack" },
+    ];
+    const bodyHtml = ws.activeTab === "sprint"
+      ? DevSimViews.renderSprintBoardHtml(ws)
+      : ws.activeTab === "lab"
+      ? DevSimViews.renderSimulationLabHtml({ ws, snap, run, dirty: isDirty(), current: isRunCurrent(run), labViewMode, isBusyRunning, isOnline: isLive })
+      : ws.activeTab === "portfolio"
+      ? DevSimViews.renderPortfolioHtml(ws, snap, run)
+      : DevSimViews.renderP1TabHtml(ws);
+
+    root.innerHTML = `
+      <div class="ws-shell">
+        <div class="ws-truth-bar">
+          <div class="ws-controls-cluster">
+            <span class="ws-badge ${isLive ? "badge-ok" : "badge-warn"}">${isLive ? "● FastAPI + SQLite Live" : "○ Local Fallback Mode"}</span>
+            <strong>${escHtml(ws.orgName || DEVSIM_COMPANY.org)}</strong>
+            ${DevSimViews.renderStepperHtml(ws, run)}
+            ${storageNotice ? `<span style="color:#ffd88a;">(${escHtml(storageNotice)})</span>` : ""}
+          </div>
+          <div class="ws-controls-cluster">
+            <select id="ws-role-select" class="ws-select" aria-label="Persona role">
+              ${["student", "faculty", "employer"].map((r) => `<option value="${r}" ${ws.personaRole === r ? "selected" : ""}>Persona: ${r[0].toUpperCase() + r.slice(1)}</option>`).join("")}
+            </select>
+            <select id="ws-track-select" class="ws-select" aria-label="Career track">
+              ${DEVSIM_COMPANY.tracks.map((tr) => `<option value="${tr}" ${ws.selectedTrack === tr ? "selected" : ""}>Track: ${tr}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="ws-nav-bar">
+          <div class="ws-tabs" role="tablist" aria-label="Workspace views">
+            ${tabs.map((t) => `<button type="button" role="tab" aria-selected="${ws.activeTab === t.id}" class="ws-tab ${ws.activeTab === t.id ? "is-active" : ""}" data-ws-tab-btn="${t.id}">${t.label}</button>`).join("")}
+          </div>
+          <button type="button" id="ws-reset-btn" class="ws-reset-btn">Reset workspace</button>
+        </div>
+        <div class="ws-body">
+          ${toast ? `<div class="ws-toast ${toast.isErr ? "is-err" : ""}" role="status">${escHtml(toast.text)}</div>` : ""}
+          ${bodyHtml}
+        </div>
+      </div>`;
+    bindWorkspaceEvents(root);
+  }
+
+  async function switchPersona(role) {
+    ws.personaRole = role;
+    DevSimApi.savePersonaPrefs(ws.personaRole, ws.selectedTrack);
+    setToast("");
+    if (DevSimApi.isOnline()) {
+      try {
+        await DevSimApi.switchPersona(role, ws.selectedTrack);
+        if (role === "faculty") ws.facultyCohort = await DevSimApi.getFacultyCohorts("faculty");
+        else if (role === "student") await refreshSprintAndPortfolio();
+        setToast(`Switched active persona to ${role}.`);
+      } catch (e) { setToast(e.message, true); }
+    }
+    persistState();
+    renderWorkspace();
+  }
+
+  function bindWorkspaceEvents(root) {
+    root.querySelectorAll("[data-ws-tab-btn]").forEach((b) => b.addEventListener("click", async () => {
+      ws.activeTab = b.dataset.wsTabBtn;
+      setToast("");
+      if (ws.activeTab === "lab") await ensureTicketStarted();
+      else if (ws.activeTab === "portfolio" && DevSimApi.isOnline()) await refreshSprintAndPortfolio();
+      else if (ws.activeTab === "community" && DevSimApi.isOnline()) ws.demoPosts = await DevSimApi.getCommunityPosts(ws.communityTrack);
+      else if (ws.activeTab === "faculty" && DevSimApi.isOnline() && ws.personaRole === "faculty") ws.facultyCohort = await DevSimApi.getFacultyCohorts("faculty");
+      persistState();
+      renderWorkspace();
+    }));
+
+    const roleSel = document.getElementById("ws-role-select");
+    if (roleSel) roleSel.addEventListener("change", () => switchPersona(roleSel.value));
+    const trackSel = document.getElementById("ws-track-select");
+    if (trackSel) trackSel.addEventListener("change", async () => {
+      ws.selectedTrack = trackSel.value;
+      DevSimApi.savePersonaPrefs(ws.personaRole, ws.selectedTrack);
+      if (DevSimApi.isOnline()) await DevSimApi.updateTrack(ws.personaRole, ws.selectedTrack).catch(() => null);
+      setToast(`Updated onboarding track to ${ws.selectedTrack}.`);
+      renderWorkspace();
+    });
+    root.querySelectorAll("[data-switch-role]").forEach((b) => b.addEventListener("click", () => switchPersona(b.dataset.switchRole)));
+
+    root.querySelectorAll("[data-select-ticket]").forEach((btn) => btn.addEventListener("click", async () => {
+      const id = btn.dataset.selectTicket;
+      if (id === "BUG-101") { await ensureTicketStarted(); ws.activeTab = "lab"; renderWorkspace(); }
+      else {
+        const t = ws.tickets.find((x) => x.id === id);
+        if (t) {
+          const ac = (t.acceptanceCriteria || []).map((c) => `<li>${escHtml(c)}</li>`).join("");
+          window.openDevSimModal(`<span class="ws-badge badge-orange">${escHtml(t.priority)} • ${escHtml(t.service)} • ${t.storyPoints} pts</span><h3 id="work-modal-title" style="margin:10px 0 8px;">${escHtml(t.id)}: ${escHtml(t.title)}</h3><p style="font-size:14px;color:#4f4640;">${escHtml(t.description || "")}</p>${ac ? `<p class="mono" style="font-size:11px;font-weight:700;margin:14px 0 6px;">ACCEPTANCE CRITERIA</p><ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.5;color:#2e5e55;">${ac}</ul>` : ""}`);
+        }
+      }
+    }));
+
+    const resetBtn = document.getElementById("ws-reset-btn");
+    if (resetBtn) resetBtn.addEventListener("click", () => openResetModal(resetBtn));
+    bindLabEditorEvents(root);
+    bindSecondaryTabEvents(root);
+  }
+
+  function bindLabEditorEvents(root) {
+    const editor = document.getElementById("lab-editor");
+    const gutter = document.getElementById("lab-gutter");
+    const updateProbeSlot = () => {
+      const slot = document.getElementById("probe-result-slot");
+      if (slot) slot.innerHTML = DevSimViews.renderProbeResultHtml(ws.currentBuffer, ws.probePage, ws.probeSize);
+    };
+    if (editor && gutter) {
+      editor.addEventListener("scroll", () => { gutter.scrollTop = editor.scrollTop; });
+      editor.addEventListener("input", () => {
+        if (ws.activeFile !== "src/services/pagination.ts") return;
+        ws.currentBuffer = editor.value;
+        gutter.innerHTML = Array.from({ length: Math.max(14, editor.value.split("\n").length) }, (_, i) => `<div>${i + 1}</div>`).join("");
+        const snap = latestSnapshot(), run = latestRun(), dirty = isDirty(), current = isRunCurrent(run);
+        const db = document.getElementById("lab-dirty-badge"), sb = document.getElementById("lab-run-status-badge"), pb = document.getElementById("open-pr-modal-btn");
+        if (db) { db.className = `ws-badge ${dirty ? "badge-warn" : "badge-ok"}`; db.textContent = dirty ? "Unsaved edit (dirty)" : `Saved v${snap.version} (${snap.contentHash})`; }
+        if (sb) { sb.className = `ws-badge ${!current ? "badge-warn" : run.status === "passed" ? "badge-ok" : "badge-err"}`; sb.textContent = !current ? "⚠ Stale — rerun after saving" : run.status === "passed" ? "✓ All checks passed" : `✖ ${run.failedCount} check(s) failing`; }
+        if (pb) { const ok = !ws.submittedPr && current && run && run.status !== "error"; pb.disabled = !ok; pb.classList.toggle("ws-pr-unlocked", ok); }
+        updateProbeSlot();
+      });
+      editor.addEventListener("keydown", async (e) => {
+        if (e.key === "Tab" && ws.activeFile === "src/services/pagination.ts") {
+          e.preventDefault();
+          const s = editor.selectionStart, end = editor.selectionEnd;
+          editor.value = `${editor.value.slice(0, s)}  ${editor.value.slice(end)}`;
+          editor.selectionStart = editor.selectionEnd = s + 2;
+          editor.dispatchEvent(new Event("input"));
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); await saveCurrentSnapshot(); renderWorkspace(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r") { e.preventDefault(); handleRunChecks(); }
+      });
+    }
+    const resetFileBtn = document.getElementById("lab-reset-file-btn");
+    if (resetFileBtn) resetFileBtn.addEventListener("click", () => {
+      ws.activeFile = "src/services/pagination.ts";
+      ws.currentBuffer = DEVSIM_SEED_FILES["src/services/pagination.ts"];
+      setToast("Editor buffer restored to BUG-101 starter code.");
+      persistState(); renderWorkspace();
+    });
+    root.querySelectorAll("[data-lab-output]").forEach((b) => b.addEventListener("click", () => { ws.labOutputTab = b.dataset.labOutput; renderWorkspace(); }));
+    const pPageEl = document.getElementById("probe-page-input"), pSizeEl = document.getElementById("probe-size-input");
+    if (pPageEl) pPageEl.addEventListener("input", () => { ws.probePage = pPageEl.value; updateProbeSlot(); });
+    if (pSizeEl) pSizeEl.addEventListener("input", () => { ws.probeSize = pSizeEl.value; updateProbeSlot(); });
+    root.querySelectorAll("[data-probe-preset]").forEach((b) => b.addEventListener("click", () => {
+      ws.probePage = b.dataset.probePreset; if (pPageEl) pPageEl.value = ws.probePage; updateProbeSlot();
+    }));
+    const inlineMentorForm = document.getElementById("lab-inline-mentor-form");
+    if (inlineMentorForm) inlineMentorForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const qEl = document.getElementById("lab-inline-mentor-input");
+      ws.agentQuestion = qEl ? qEl.value.trim() : "";
+      if (DevSimApi.isOnline()) {
+        try {
+          const res = await DevSimApi.consultAgent("student", "BUG-101", "ai_technical_mentor", { question: ws.agentQuestion, snapshot_id: latestSnapshot().id });
+          ws.demoBookings.unshift({ mentorName: "AI Technical Mentor", mode: res.mode, headline: res.headline, advice: res.guidance });
+        } catch (err) { setToast(err.message, true); }
+      } else {
+        ws.demoBookings.unshift({ mentorName: "AI Technical Mentor", mode: "offline", headline: "Socratic Hint", advice: DEVSIM_HINTS[Math.min(ws.revealedHints, 3)] });
+      }
+      persistState(); renderWorkspace();
+    });
+    const saveBtn = document.getElementById("lab-save-btn");
+    if (saveBtn) saveBtn.addEventListener("click", async () => { try { await saveCurrentSnapshot(); setToast("Snapshot saved cleanly."); } catch (e) { setToast(e.message, true); } renderWorkspace(); });
+    const runBtn = document.getElementById("lab-run-btn");
+    if (runBtn) runBtn.addEventListener("click", handleRunChecks);
+    const prBtn = document.getElementById("open-pr-modal-btn");
+    if (prBtn) prBtn.addEventListener("click", openSubmitPrModal);
+    const viewPrBtn = document.getElementById("view-submitted-pr-btn");
+    if (viewPrBtn) viewPrBtn.addEventListener("click", () => { ws.activeTab = "portfolio"; renderWorkspace(); });
+    root.querySelectorAll("[data-lab-file]").forEach((b) => b.addEventListener("click", () => { ws.activeFile = b.dataset.labFile; renderWorkspace(); }));
+    root.querySelectorAll("[data-lab-mode]").forEach((b) => b.addEventListener("click", () => { labViewMode = b.dataset.labMode; renderWorkspace(); }));
+    root.querySelectorAll("[data-hint-idx]").forEach((b) => b.addEventListener("click", async () => {
+      const idx = Number(b.dataset.hintIdx);
+      if (idx !== ws.revealedHints) return;
+      if (DevSimApi.isOnline()) {
+        try {
+          const r = await DevSimApi.consultAgent("student", "BUG-101", "ai_technical_mentor", { hint_stage: idx + 1, snapshot_id: latestSnapshot().id });
+          ws.hintsByStage[idx] = `Stage ${idx + 1} (${r.headline}): ${r.guidance}`;
+        } catch { /* fallback hint */ }
+      }
+      ws.revealedHints += 1;
+      persistState();
+      renderWorkspace();
+    }));
+  }
+
+  function bindSecondaryTabEvents(root) {
+    const qInput = document.getElementById("agent-question-input");
+    if (qInput) qInput.addEventListener("input", () => { ws.agentQuestion = qInput.value; });
+    root.querySelectorAll("[data-mentor-filter]").forEach((b) => b.addEventListener("click", () => { ws.mentorFilter = b.dataset.mentorFilter; renderWorkspace(); }));
+    root.querySelectorAll("[data-consult-agent]").forEach((b) => b.addEventListener("click", async () => {
+      const roleId = b.dataset.consultAgent;
+      const roleObj = ws.mentorsCatalog.find((x) => x.id === roleId) || { name: roleId, note: "" };
+      if (DevSimApi.isOnline()) {
+        try {
+          await ensureTicketStarted();
+          const res = await DevSimApi.consultAgent("student", "BUG-101", roleId, { question: ws.agentQuestion, snapshot_id: latestSnapshot().id });
+          ws.demoBookings.unshift({ mentorName: roleObj.name, mode: res.mode, headline: res.headline, advice: res.guidance });
+          setToast(`${roleObj.name} responded (${res.mode}).`);
+        } catch (e) { setToast(e.message, true); }
+      } else {
+        ws.demoBookings.unshift({ mentorName: roleObj.name, mode: "offline", headline: "Scripted guidance", advice: roleObj.note });
+      }
+      persistState();
+      renderWorkspace();
+    }));
+    root.querySelectorAll("[data-book-mentor]").forEach((b) => b.addEventListener("click", async () => {
+      const m = ws.mentorsCatalog.find((x) => x.id === b.dataset.bookMentor);
+      if (!m) return;
+      if (DevSimApi.isOnline()) {
+        try {
+          await DevSimApi.bookMentor("student", { mentor_name: m.name, topic: ws.agentQuestion || "BUG-101 office hours" });
+          ws.demoBookings.unshift({ mentorName: m.name, headline: "Booked 1:1 Slot", advice: `Confirmed office hour session on "${ws.agentQuestion || "BUG-101"}".` });
+          setToast(`Booked 1:1 mentor slot with ${m.name}.`);
+        } catch (e) { setToast(e.message, true); }
+      }
+      renderWorkspace();
+    }));
+    root.querySelectorAll("[data-comm-track]").forEach((b) => b.addEventListener("click", async () => {
+      ws.communityTrack = b.dataset.commTrack;
+      if (DevSimApi.isOnline()) ws.demoPosts = await DevSimApi.getCommunityPosts(ws.communityTrack).catch(() => ws.demoPosts);
+      renderWorkspace();
+    }));
+    const postForm = document.getElementById("demo-post-form");
+    if (postForm) postForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const track = document.getElementById("demo-post-track").value;
+      const title = document.getElementById("demo-post-title").value.trim();
+      const body = document.getElementById("demo-post-body").value.trim();
+      if (title.length < 4 || body.length < 6) { setToast("Title (4+ chars) and body (6+ chars) required.", true); renderWorkspace(); return; }
+      try {
+        if (DevSimApi.isOnline()) { await DevSimApi.createCommunityPost("student", { track, title, body }); ws.demoPosts = await DevSimApi.getCommunityPosts(ws.communityTrack); }
+        else ws.demoPosts.unshift({ id: `c-${Date.now()}`, track, author: "Demo Learner", title, body, source: "learner" });
+        setToast("Discussion post published.");
+      } catch (err) { setToast(err.message, true); }
+      persistState();
+      renderWorkspace();
+    });
+    root.querySelectorAll("[data-resolve-review]").forEach((b) => b.addEventListener("click", async () => {
+      try { await DevSimApi.resolveReview("student", b.dataset.prCode, b.dataset.resolveReview); await refreshSprintAndPortfolio(); setToast("Review finding marked resolved."); } catch (e) { setToast(e.message, true); }
+      renderWorkspace();
+    }));
+    const vivaForm = document.getElementById("viva-challenge-form");
+    if (vivaForm) vivaForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const a0 = document.getElementById("viva-ans-0").value.trim(), a1 = document.getElementById("viva-ans-1").value.trim();
+      if (a0.length < 15 || a1.length < 15) { setToast("Please enter 15+ characters explaining each engineering concept.", true); renderWorkspace(); return; }
+      try {
+        const res = await DevSimApi.submitViva("student", vivaForm.dataset.prCode, [{ prompt: "Why floor before clamp?", answer: a0 }, { prompt: "What breaks when slice offset goes negative?", answer: a1 }]);
+        await refreshSprintAndPortfolio();
+        setToast(`Viva ${res.comprehension_status}: ticket is now ${res.ticket_status}.`, res.comprehension_status !== "verified");
+      } catch (err) { setToast(err.message, true); }
+      renderWorkspace();
+    });
+    const togglePortBtn = document.getElementById("toggle-public-port-btn");
+    if (togglePortBtn && ws.portfolio) togglePortBtn.addEventListener("click", async () => {
+      try { ws.portfolio = await DevSimApi.updatePortfolio("student", { is_public: !ws.portfolio.is_public }); setToast(`Public portfolio is now ${ws.portfolio.is_public ? "enabled" : "private"}.`); } catch (e) { setToast(e.message, true); }
+      renderWorkspace();
+    });
+    const previewPortBtn = document.getElementById("preview-public-port-btn");
+    if (previewPortBtn && ws.portfolio) previewPortBtn.addEventListener("click", async () => {
+      try {
+        const pub = await DevSimApi.getPublicPortfolio(ws.portfolio.public_slug);
+        window.openDevSimModal(`<span class="ws-badge badge-ok">Public Read-Only Portfolio (/portfolio/${escHtml(pub.public_slug)})</span><h3 id="work-modal-title" style="margin:10px 0 6px;">${escHtml(pub.headline)}</h3><p style="font-size:13.5px;">Composite Readiness: <strong>${pub.composite_score}%</strong> across ${pub.assessed_dimensions}/${pub.total_dimensions} observed dimensions.</p><p style="font-size:11.5px;color:#5f5750;">${escHtml(pub.caveat)}</p>`);
+      } catch (e) { setToast(e.message, true); renderWorkspace(); }
+    });
+    const empForm = document.getElementById("employer-challenge-form");
+    if (empForm) empForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const created = await DevSimApi.createEmployerChallenge("employer", { title: document.getElementById("emp-title").value.trim(), service_name: document.getElementById("emp-service").value.trim(), priority: document.getElementById("emp-priority").value, acceptance_criteria: [document.getElementById("emp-criteria").value.trim()] });
+        await refreshSprintAndPortfolio();
+        setToast(`Published ${created.code} to Sprint Board.`);
+      } catch (err) { setToast(err.message, true); }
+      renderWorkspace();
+    });
+  }
+
+  function openResetModal(triggerEl) {
+    window.openDevSimModal(`<h3 id="work-modal-title" style="margin:0 0 10px;font-family:Antonio,sans-serif;font-size:32px;">RESET WORKSPACE?</h3><p style="font-size:14px;line-height:1.5;color:#4f4640;">Clears snapshots, test runs, PRs, Viva records, and local edits back to the clean Sprint 14 seed.</p><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;"><button type="button" class="ws-btn" id="cancel-reset-btn">Cancel</button><button type="button" class="ws-reset-btn" id="confirm-reset-btn">Confirm Reset</button></div>`, triggerEl);
+    document.getElementById("cancel-reset-btn").addEventListener("click", () => window.closeDevSimModal());
+    document.getElementById("confirm-reset-btn").addEventListener("click", async () => {
+      try { if (DevSimApi.isOnline()) await DevSimApi.resetTicket("student", "BUG-101"); } catch { /* ignore */ }
+      adapter.clear();
+      Object.assign(ws, createCleanSeedState(ws.submissionGeneration + 1), { personaRole: ws.personaRole, selectedTrack: ws.selectedTrack, portfolio: null, latestViva: null, mentorsCatalog: ws.mentorsCatalog, hintsByStage: DEVSIM_HINTS.slice() });
+      window.closeDevSimModal(false);
+      await refreshSprintAndPortfolio().catch(() => {});
+      setToast("Workspace reset to Sprint 14 seed baseline.");
+      persistState(); renderWorkspace();
+    });
+  }
+
+  function openSubmitPrModal() {
+    const snap = latestSnapshot(), run = latestRun();
+    if (ws.submittedPr || !isRunCurrent(run) || run.status === "error") return;
+    const isFailing = run.status === "failed";
+    window.openDevSimModal(`<span class="ws-badge badge-orange">Pull Request • BUG-101</span><h3 id="work-modal-title" style="margin:8px 0 4px;font-family:Antonio,sans-serif;font-size:32px;">SUBMIT PR FOR REVIEW &amp; VIVA</h3><p class="mono" style="margin:0 0 14px;font-size:11.5px;color:#4f4640;">Snapshot v${snap.version} (${snap.contentHash}) • Status: ${isFailing ? "Checks failing" : "Checks passed"}</p><form id="demo-pr-form" style="display:grid;gap:10px;"><label style="font-size:12px;font-weight:600;">Title (required)<input id="pr-title" maxlength="120" type="text" value="fix(pagination): floor before clamping and compute 1-based offset" style="width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #bbb;" /></label><label style="font-size:12px;font-weight:600;">Summary (required, 10+ chars)<textarea id="pr-summary" maxlength="2000" rows="2" style="width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #bbb;"></textarea></label><label style="font-size:12px;font-weight:600;">Reflection (required, 10+ chars)<textarea id="pr-reflection" maxlength="2000" rows="2" placeholder="Explain why flooring happens before clamping and why (safePage - 1) * pageSize fixes page 1..." style="width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #bbb;"></textarea></label>${isFailing ? `<label style="font-size:12px;color:#a32020;display:flex;gap:8px;align-items:center;"><input id="pr-ack-fail" type="checkbox" /> Acknowledge warning: checks are currently failing.</label>` : ""}<p id="pr-form-err" role="alert" style="margin:0;font-size:12px;color:#a32020;"></p><button type="submit" class="ws-btn ws-btn-primary">Submit PR &amp; Trigger AI Reviews (PR-101)</button></form>`);
+    document.getElementById("demo-pr-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = document.getElementById("pr-title").value.trim(), summary = document.getElementById("pr-summary").value.trim(), reflection = document.getElementById("pr-reflection").value.trim(), errEl = document.getElementById("pr-form-err");
+      if (title.length < 3 || summary.length < 10 || reflection.length < 10) { errEl.textContent = "Provide non-empty title, summary (10+ chars), and reflection (10+ chars)."; return; }
+      if (isFailing && !document.getElementById("pr-ack-fail").checked) { errEl.textContent = "Acknowledge failing checks before submitting."; return; }
+      try {
+        if (DevSimApi.isOnline()) { await DevSimApi.submitPr("student", "BUG-101", { snapshot_id: snap.id, run_id: run.id, title, summary, reflection }, `idem-${snap.id}-${run.id}`); await refreshSprintAndPortfolio(); }
+        else { ws.submittedPr = { id: "PR-101", ticketId: "BUG-101", snapshotId: snap.id, runId: run.id, title, summary, reflection, checkState: isFailing ? "Checks failing" : "Checks passed", status: "submitted" }; const t = ws.tickets.find((x) => x.id === "BUG-101"); if (t) t.status = "review"; }
+        ws.activeTab = "portfolio"; setToast("PR PR-101 created with automated AI reviews — answer Viva prompts to ship.");
+        window.closeDevSimModal(false); persistState(); renderWorkspace();
+      } catch (err) { errEl.textContent = err.message; }
+    });
+  }
+
+  window.activateWorkspaceTab = async function (tabId) {
+    ws.activeTab = tabId;
+    setToast("");
+    if (tabId === "lab") await ensureTicketStarted();
+    else if (tabId === "portfolio" && DevSimApi.isOnline()) await refreshSprintAndPortfolio().catch(() => {});
+    persistState();
+    renderWorkspace();
+    const el = document.getElementById("workspace");
+    if (el) el.scrollIntoView({ behavior: "smooth" });
+  };
+
+  renderWorkspace();
+  bootBackendSync();
+})();
