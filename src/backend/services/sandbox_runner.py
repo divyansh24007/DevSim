@@ -189,7 +189,7 @@ def _build_execution_plan(command: str, language: str, entry_point: str, root: P
     )
 
 
-def execute_in_sandbox(files: dict[str, str], command: str, language: str, entry_point: str = "") -> dict:
+def execute_in_sandbox(files: dict[str, str], command: str, language: str, entry_point: str = "", stdin: str = "") -> dict:
     """Execute a whitelisted run/test command in an isolated temp directory with stripped env."""
     safe_env = {"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1"}
     start = time.perf_counter()
@@ -210,12 +210,14 @@ def execute_in_sandbox(files: dict[str, str], command: str, language: str, entry
             dest.write_text(content or "", encoding="utf-8")
 
         steps, display_cmd = _build_execution_plan(command, language, entry_point, root)
-        for argv in steps:
+        for idx, argv in enumerate(steps):
+            step_input = stdin if (stdin and idx == len(steps) - 1) else None
             try:
                 proc = subprocess.run(
                     argv,
                     cwd=str(root),
                     env=safe_env,
+                    input=step_input,
                     capture_output=True,
                     text=True,
                     timeout=EXEC_TIMEOUT_SECONDS,

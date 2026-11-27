@@ -436,7 +436,7 @@ def execute_project(project_id: str, payload: ExecuteProjectRequest, user: User 
     enforce_rate_limit(f"exec:{user.id}")
     proj = _get_owned_project(db, user.id, project_id)
     files = _files_dict(db, proj.id)
-    res = execute_in_sandbox(files, payload.command, proj.primary_language, payload.entry_point)
+    res = execute_in_sandbox(files, payload.command, proj.primary_language, payload.entry_point, payload.stdin)
     rec = ProjectExecution(
         project_id=proj.id,
         user_id=user.id,

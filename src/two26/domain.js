@@ -380,7 +380,7 @@ function createCleanSeedState(generation = 1) {
     schemaVersion: DEVSIM_SCHEMA_VERSION,
     workspaceId: `ws-demo-${generation}`,
     submissionGeneration: generation,
-    activeTab: "lab",
+    activeTab: "ide",
     activeFile: "src/services/pagination.ts",
     openTabs: ["src/services/pagination.ts", "src/routes/ordersController.ts"],
     tickets: DEVSIM_TICKETS.map((t) => ({ ...t })),

@@ -347,16 +347,20 @@ def test_codelab2_projects_sandbox_git_zip_security_and_isolation(client: TestCl
     # Path traversal blocked
     assert client.post(f"/api/v1/projects/{pid}/files", headers=stu_hdr, json={"path": "../secret.txt", "content": "x"}).status_code == 403
 
-    # Real isolated Python execution does not leak DEVSIM_JWT_SECRET
+    # Real isolated Python execution does not leak DEVSIM_JWT_SECRET and supports stdin
     client.post(
         f"/api/v1/projects/{pid}/files",
         headers=stu_hdr,
-        json={"path": "check_env.py", "content": "import os\nprint('LEAK' if 'DEVSIM_JWT_SECRET' in os.environ else 'CLEAN')\n"},
+        json={"path": "check_env.py", "content": "import os, sys\nline = sys.stdin.readline().strip()\nprint(line, 'LEAK' if 'DEVSIM_JWT_SECRET' in os.environ else 'CLEAN')\n"},
     )
-    exec_res = client.post(f"/api/v1/projects/{pid}/execute", headers=stu_hdr, json={"command": "python", "entry_point": "check_env.py"})
+    exec_res = client.post(
+        f"/api/v1/projects/{pid}/execute",
+        headers=stu_hdr,
+        json={"command": "python", "entry_point": "check_env.py", "stdin": "HELLO_STDIN\n"},
+    )
     assert exec_res.status_code == 200
     assert exec_res.json()["exit_code"] == 0
-    assert "CLEAN" in exec_res.json()["stdout"]
+    assert "HELLO_STDIN CLEAN" in exec_res.json()["stdout"]
 
     # Real unittest execution
     test_res = client.post(f"/api/v1/projects/{pid}/execute", headers=stu_hdr, json={"command": "unittest"})

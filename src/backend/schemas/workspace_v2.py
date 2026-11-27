@@ -52,6 +52,7 @@ class FileRenameRequest(BaseModel):
 class ExecuteProjectRequest(BaseModel):
     command: str = Field(default="python", max_length=80)
     entry_point: str = Field(default="", max_length=300)
+    stdin: str = Field(default="", max_length=8192)
 
 
 class GitCommitRequest(BaseModel):
