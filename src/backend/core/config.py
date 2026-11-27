@@ -1,7 +1,16 @@
 """Application configuration loaded from DEVSIM_* environment variables."""
 
+import os
 from functools import lru_cache
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_database_url() -> str:
+    """Use writable /tmp SQLite on Vercel serverless unless DEVSIM_DATABASE_URL overrides it."""
+    if os.environ.get("VERCEL"):
+        return "sqlite:////tmp/devsim.db"
+    return "sqlite:///./src/backend/devsim.db"
 
 
 class Settings(BaseSettings):
@@ -9,7 +18,7 @@ class Settings(BaseSettings):
 
     app_name: str = "DevSim API"
     env: str = "development"
-    database_url: str = "sqlite:///./src/backend/devsim.db"
+    database_url: str = ""
     jwt_secret: str = "devsim-local-dev-secret-change-me-32chars"
     jwt_expire_minutes: int = 1440
     cors_origins: str = "http://localhost:4173,http://127.0.0.1:4173,http://localhost:3000"
@@ -18,6 +27,12 @@ class Settings(BaseSettings):
     rate_limit_per_min: int = 60
 
     model_config = SettingsConfigDict(env_prefix="DEVSIM_", extra="ignore")
+
+    @model_validator(mode="after")
+    def _populate_database_url(self) -> "Settings":
+        if not self.database_url:
+            self.database_url = _default_database_url()
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

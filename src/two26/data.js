@@ -1,6 +1,6 @@
 // DevSim Phase 1 PRD Data & Deterministic Fixtures (All records flagged isDemoData: true)
 
-const DEVSIM_SEED_FILES = {
+  const DEVSIM_SEED_FILES = {
   "src/services/pagination.ts": `// src/services/pagination.ts — Editable file (BUG-101)
 export interface PaginationResult {
   safePage: number;
@@ -14,6 +14,15 @@ export function calculatePaginationOffset(page: number, pageSize: number): Pagin
   // BUG 3: Multiplies 1-indexed page directly instead of (safePage - 1) * pageSize.
   const offset = page * pageSize;
   return { safePage: page, offset, limit: pageSize };
+}`,
+  "src/routes/ordersController.ts": `// src/routes/ordersController.ts — Read-only API route handler (call path for BUG-101)
+import { calculatePaginationOffset } from "../services/pagination";
+
+export function listOrdersHandler(rawPage: number, rawSize: number, ordersDb: string[]) {
+  // Calls calculatePaginationOffset directly from query parameters
+  const { safePage, offset, limit } = calculatePaginationOffset(rawPage, rawSize);
+  const items = ordersDb.slice(offset, offset + limit);
+  return { status: 200, meta: { safePage, offset, limit, total: ordersDb.length }, items };
 }`,
   "src/services/pagination.test.ts": `// src/services/pagination.test.ts — Read-only test suite
 describe("BUG-101: calculatePaginationOffset", () => {
@@ -308,9 +317,41 @@ const DEVSIM_FAQS = [
 
 const DEVSIM_HINTS = [
   "Stage 1 (AI Debugging Assistant): When page = 1 and pageSize = 10, the starter formula returns offset = 10 instead of 0. What 0-based index should Page 1 start from?",
-  "Stage 2 (AI Technical Mentor): Before clamping, what happens to fractional values like 2.9 or -0.5 if you clamp before Math.floor() vs flooring first?",
-  "Stage 3 (Socratic Pseudocode): const safePage = Math.max(1, Math.floor(page)); const offset = (safePage - 1) * pageSize;",
-  "Stage 4 (AI QA Checklist): Return the normalized { safePage, offset, limit: pageSize } tuple and verify all 6 static edge-case rules turn green before PR-101.",
+  "Stage 2 (AI Technical Mentor): Before clamping, what happens to fractional values like 2.9 or -0.5 if you clamp before flooring vs calling Math.floor(page) first?",
+  "Stage 3 (AI Technical Mentor): Bind your integer-normalized, clamped result into safePage (at least 1) and shift by -1 before multiplying by pageSize.",
+  "Stage 4 (AI QA Checklist): Return { safePage, offset, limit: pageSize }, run checks to reach 6/6, and test negative fractions in API Simulator before submitting PR-101.",
+];
+
+const DEVSIM_SAMPLE_ORDERS = Array.from({ length: 24 }, (_, idx) => {
+  const n = 1001 + idx;
+  const statuses = ["delivered", "shipped", "processing", "paid"];
+  return {
+    id: `ORD-${n}`,
+    customer: `cust-${20 + idx}`,
+    total: `$${(28 + idx * 7.5).toFixed(2)}`,
+    status: statuses[idx % statuses.length],
+  };
+});
+
+const DEVSIM_INCIDENT_META = {
+  id: "INC-2026-1402",
+  severity: "SEV-2 / P0",
+  endpoint: "GET /api/orders?page={page}&pageSize={limit}",
+  observed: "Requesting page=1 skips the first 10 orders; page=-3 passes negative offset -30 into Array.slice(), leaking tail records.",
+  expected: "Floor fractional page inputs first, clamp safePage >= 1, and slice from (safePage - 1) * pageSize.",
+  reproSteps: [
+    "Open src/routes/ordersController.ts to trace how listOrdersHandler calls calculatePaginationOffset.",
+    "Run GET /api/orders?page=2.9&pageSize=10 in the API Simulator tab below.",
+    "Observe raw offset = 29 returning the wrong slice instead of normalized page 2 (offset 10).",
+  ],
+};
+
+const DEVSIM_SEED_LOGS = [
+  { ts: "14:02:11.094Z", level: "ERROR", reqId: "req_9a04", msg: "GET /api/orders?page=-3&pageSize=10 -> offset=-30 (NEGATIVE_SLICE leaked tail ORD-1001..1004)" },
+  { ts: "14:02:14.412Z", level: "WARN", reqId: "req_8f2a", msg: "GET /api/orders?page=2.9&pageSize=10 -> non-integer offset=29 skipped page 2 window" },
+  { ts: "14:02:18.105Z", level: "ERROR", reqId: "req_4d71", msg: "GET /api/orders?page=0&pageSize=10 -> returned offset=0 ONLY accidentally with safePage=0 (spec violation)" },
+  { ts: "14:02:23.620Z", level: "INFO", reqId: "req_7c19", msg: "GET /api/orders?page=1&pageSize=10 -> offset=10 masked first 10 customer orders (OFF_BY_ONE)" },
+  { ts: "14:02:30.008Z", level: "INFO", reqId: "req_1e55", msg: "Worker health ok • orders-api awaiting BUG-101 fix on src/services/pagination.ts" },
 ];
 
 const DEVSIM_P1_DATA = {

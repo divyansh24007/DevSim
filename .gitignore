@@ -34,10 +34,12 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Node / Build Outputs
+# Node / Build Outputs & Vercel
 node_modules/
 dist/
 build/
+public/
+.vercel/
 npm-debug.log*
 
 # OS, Editor & Temporary Files

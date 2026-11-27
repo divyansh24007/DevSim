@@ -64,6 +64,7 @@ def _auth_header(client: TestClient, role: str = "student") -> dict[str, str]:
 
 def test_health_and_auth_guards(client: TestClient):
     assert client.get("/healthz").json()["status"] == "ok"
+    assert client.get("/api/v1/healthz").json()["status"] == "ok"
     spa = client.get("/")
     assert spa.status_code == 200
     assert "DEV SIM" in spa.text
@@ -113,6 +114,13 @@ def test_full_bug_101_workflow_stale_gate_pr_viva_and_readiness(client: TestClie
         json={"files": {"src/services/pagination.test.ts": "// tampered test"}},
     )
     assert bad_edit.status_code == 403
+
+    bad_ctrl = client.post(
+        "/api/v1/tickets/BUG-101/snapshots",
+        headers=headers,
+        json={"files": {"src/routes/ordersController.ts": "// tampered controller"}},
+    )
+    assert bad_ctrl.status_code == 403
 
     traversal = client.post(
         "/api/v1/tickets/BUG-101/snapshots",

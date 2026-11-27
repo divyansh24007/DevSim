@@ -3,7 +3,7 @@
 
 const DEVSIM_STORAGE_KEY = "devsim_phase1_workspace";
 const DEVSIM_SCHEMA_VERSION = 1;
-const CHECKER_VERSION = "static-ast-1.0.0";
+const CHECKER_VERSION = "static-preview-2.0.0";
 
 function escHtml(str) {
   return String(str)
@@ -14,7 +14,40 @@ function escHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
-// Deterministic demo content hash (FNV-1a; not described as cryptographic)
+function highlightCodeLine(line, filePath) {
+  if ((filePath || "").endsWith(".md")) {
+    if (/^#{1,3}\s/.test(line)) return `<span class="tok-fn">${escHtml(line)}</span>`;
+    if (/^\d+\.|^- /.test(line)) return `<span class="tok-type">${escHtml(line)}</span>`;
+    return escHtml(line);
+  }
+  const cmtIdx = line.indexOf("//");
+  const codePart = cmtIdx >= 0 ? line.slice(0, cmtIdx) : line;
+  const cmtPart = cmtIdx >= 0 ? line.slice(cmtIdx) : "";
+  const tokenRe = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\b(?:export|import|from|interface|function|return|const|let|var|if|else|for|while|switch|case|default)\b|\b(?:number|string|boolean|PaginationResult|Math|Array|Number)\b|\b(?:calculatePaginationOffset|listOrdersHandler|floor|trunc|max|slice|isFinite)\b|-?\b\d+(?:\.\d+)?\b)/g;
+  let out = "";
+  let last = 0;
+  let m;
+  while ((m = tokenRe.exec(codePart)) !== null) {
+    if (m.index > last) out += escHtml(codePart.slice(last, m.index));
+    const tok = m[0];
+    let cls = "tok-num";
+    if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith("`")) cls = "tok-str";
+    else if (/^(export|import|from|interface|function|return|const|let|var|if|else|for|while|switch|case|default)$/.test(tok)) cls = "tok-kw";
+    else if (/^(number|string|boolean|PaginationResult|Math|Array|Number)$/.test(tok)) cls = "tok-type";
+    else if (/^(calculatePaginationOffset|listOrdersHandler|floor|trunc|max|slice|isFinite)$/.test(tok)) cls = "tok-fn";
+    out += `<span class="${cls}">${escHtml(tok)}</span>`;
+    last = m.index + tok.length;
+  }
+  if (last < codePart.length) out += escHtml(codePart.slice(last));
+  if (cmtPart) out += `<span class="tok-cmt">${escHtml(cmtPart)}</span>`;
+  return out || "&nbsp;";
+}
+
+function highlightCodeToHtml(src, filePath) {
+  return String(src || "").split("\n").map((line) => `<div class="hl-line">${highlightCodeLine(line, filePath)}</div>`).join("");
+}
+
+// Local preview hash only — server SHA-256 hash (sha256-...) is authoritative
 function computeContentHash(files) {
   const keys = Object.keys(files).sort();
   const payload = keys.map((k) => `${k}:${files[k]}`).join("\n---\n");
@@ -23,7 +56,7 @@ function computeContentHash(files) {
     hash ^= payload.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  return `h-${(hash >>> 0).toString(16).padStart(8, "0")}`;
+  return `preview-${(hash >>> 0).toString(16).padStart(8, "0")}`;
 }
 
 function stripTsCommentsAndCheckBalance(src) {
@@ -123,7 +156,8 @@ function runStaticExerciseChecks(snapshot) {
   }
 
   const code = parsed.stripped;
-  const hasFloor = /Math\.(?:floor|trunc)\s*\(\s*page\s*\)|parseInt\s*\(\s*String\(\s*page\s*\)/.test(code);
+  const usesWrongRounding = /Math\.(?:round|ceil)\s*\(\s*page\s*\)/.test(code);
+  const hasFloor = /Math\.(?:floor|trunc)\s*\(\s*page\s*\)|parseInt\s*\(\s*String\(\s*page\s*\)/.test(code) && !usesWrongRounding;
   const hasClamp =
     /Math\.max\s*\(\s*1\s*,/.test(code) ||
     /Math\.max\s*\([^,]+,\s*1\s*\)/.test(code) ||
@@ -141,7 +175,8 @@ function runStaticExerciseChecks(snapshot) {
   const returnsNormalizedPage = new RegExp(`safePage\\s*:\\s*${safeVar}\\b`).test(code) || hasClamp;
   const unrelatedIntact =
     snapshot.files["src/services/pagination.test.ts"] === DEVSIM_SEED_FILES["src/services/pagination.test.ts"] &&
-    snapshot.files["README.md"] === DEVSIM_SEED_FILES["README.md"];
+    snapshot.files["README.md"] === DEVSIM_SEED_FILES["README.md"] &&
+    (snapshot.files["src/routes/ordersController.ts"] === undefined || snapshot.files["src/routes/ordersController.ts"] === DEVSIM_SEED_FILES["src/routes/ordersController.ts"]);
 
   const checks = [
     {
@@ -224,7 +259,8 @@ function simulatePaginationProbe(src, rawPage, rawSize) {
   const parsed = stripTsCommentsAndCheckBalance(src || "");
   if (!parsed.ok) return { ok: false, reason: parsed.reason };
   const code = parsed.stripped;
-  const hasFloor = /Math\.(?:floor|trunc)\s*\(\s*page\s*\)|parseInt\s*\(\s*String\(\s*page\s*\)/.test(code);
+  const usesWrongRounding = /Math\.(?:round|ceil)\s*\(\s*page\s*\)/.test(code);
+  const hasFloor = /Math\.(?:floor|trunc)\s*\(\s*page\s*\)|parseInt\s*\(\s*String\(\s*page\s*\)/.test(code) && !usesWrongRounding;
   const hasClamp =
     /Math\.max\s*\(\s*1\s*,/.test(code) ||
     /Math\.max\s*\([^,]+,\s*1\s*\)/.test(code) ||
@@ -238,25 +274,76 @@ function simulatePaginationProbe(src, rawPage, rawSize) {
     new RegExp(`pageSize\\s*\\*\\s*\\(\\s*${safeVar}\\s*-\\s*1\\s*\\)`).test(code) ||
     new RegExp(`${safeVar}\\s*\\*\\s*pageSize\\s*-\\s*pageSize`).test(code) ||
     /\(\s*page\s*-\s*1\s*\)\s*\*\s*pageSize/.test(code);
+  const returnsNormalizedPage = new RegExp(`safePage\\s*:\\s*${safeVar}\\b`).test(code) || hasClamp;
 
   const expSafe = Math.max(1, Math.floor(page));
   const expOffset = (expSafe - 1) * pageSize;
-  let actSafe = hasFloor ? Math.floor(page) : page;
-  if (hasClamp) actSafe = Math.max(1, actSafe);
-  const actOffset = offsetUsesMinusOne ? (actSafe - 1) * pageSize : actSafe * pageSize;
+  const afterFloor = hasFloor ? Math.floor(page) : usesWrongRounding ? Math.round(page) : page;
+  const afterClamp = hasClamp ? Math.max(1, afterFloor) : afterFloor;
+  const actSafe = returnsNormalizedPage ? afterClamp : page;
+  const actOffset = offsetUsesMinusOne ? (afterClamp - 1) * pageSize : afterClamp * pageSize;
   return {
     ok: true,
     page,
     pageSize,
     expected: { safePage: expSafe, offset: expOffset, limit: pageSize },
     actual: { safePage: actSafe, offset: actOffset, limit: pageSize },
+    steps: { raw: page, floored: afterFloor, clamped: afterClamp, offset: actOffset },
+    flags: { hasFloor, hasClamp, offsetUsesMinusOne, usesWrongRounding },
     match: actSafe === expSafe && actOffset === expOffset,
     notes: [
-      hasFloor ? "Flooring active" : "Missing Math.floor(page)",
+      hasFloor ? "Flooring active" : usesWrongRounding ? "Avoid Math.round/ceil — use Math.floor" : "Missing Math.floor(page)",
       hasClamp ? "Clamp >= 1 active" : "Missing Math.max(1, ...)",
       offsetUsesMinusOne ? "1-based (safePage - 1) offset" : "Buggy 0-based page * pageSize offset",
     ],
   };
+}
+
+function detectBufferDiagnostics(src) {
+  const diags = [];
+  const raw = String(src || "");
+  const lines = raw.split("\n");
+  const parsed = stripTsCommentsAndCheckBalance(raw);
+  if (!parsed.ok) {
+    diags.push({ line: Math.max(1, lines.length - 1), severity: "error", rule: "syntax", message: parsed.reason });
+    return diags;
+  }
+  const findLine = (re, fallback = 8) => {
+    const idx = lines.findIndex((ln) => !/^\s*\/\//.test(ln) && re.test(ln));
+    return idx >= 0 ? idx + 1 : fallback;
+  };
+  const code = parsed.stripped;
+  if (/\b(eval|Function|require|child_process)\b/.test(code)) {
+    diags.push({ line: findLine(/\b(eval|Function|require|child_process)\b/), severity: "error", rule: "security", message: "Disallowed dynamic execution construct detected." });
+  }
+  if (/Math\.(?:round|ceil)\s*\(\s*page\s*\)/.test(code)) {
+    diags.push({ line: findLine(/Math\.(?:round|ceil)/), severity: "error", rule: "floor", message: "Using round/ceil rounds 2.9 up to page 3; use Math.floor(page)." });
+  } else if (!/Math\.(?:floor|trunc)\s*\(\s*page\s*\)/.test(code)) {
+    diags.push({ line: findLine(/export function|calculatePaginationOffset/), severity: "warn", rule: "floor", message: "Missing Math.floor(page) to normalize fractional query inputs." });
+  }
+  if (!/(?:Math\.max\s*\(\s*1|<\s*1\s*\?\s*1|<=\s*0\s*\?\s*1)/.test(code)) {
+    diags.push({ line: findLine(/return\s+\{/), severity: "warn", rule: "clamp", message: "Missing lower-bound clamp (>= 1) for zero or negative pages." });
+  }
+  if (/\bpage\s*\*\s*pageSize\b/.test(code) && !/\(\s*[a-zA-Z_$][\w$]*\s*-\s*1\s*\)\s*\*\s*pageSize/.test(code)) {
+    diags.push({ line: findLine(/\bpage\s*\*\s*pageSize\b/), severity: "error", rule: "offset", message: "Multiplying page directly skips page 1 items; subtract 1 after clamping." });
+  }
+  return diags;
+}
+
+function runPaginationTestMatrix(src, customCases = []) {
+  const defaults = [
+    { id: "t-1", label: "First page (page=1)", page: 1, pageSize: 10 },
+    { id: "t-2", label: "Second page (page=2)", page: 2, pageSize: 10 },
+    { id: "t-3", label: "Fractional (page=2.9)", page: 2.9, pageSize: 10 },
+    { id: "t-4", label: "Zero lower-bound (page=0)", page: 0, pageSize: 10 },
+    { id: "t-5", label: "Negative index (page=-3)", page: -3, pageSize: 10 },
+    { id: "t-6", label: "Negative frac (page=-0.5)", page: -0.5, pageSize: 10 },
+  ];
+  const all = [...defaults, ...(Array.isArray(customCases) ? customCases : [])];
+  return all.map((c) => {
+    const res = simulatePaginationProbe(src, c.page, c.pageSize);
+    return { ...c, ...res, passed: Boolean(res.ok && res.match) };
+  });
 }
 
 function computeLineDiff(beforeText, afterText) {
@@ -295,6 +382,7 @@ function createCleanSeedState(generation = 1) {
     submissionGeneration: generation,
     activeTab: "lab",
     activeFile: "src/services/pagination.ts",
+    openTabs: ["src/services/pagination.ts", "src/routes/ordersController.ts"],
     tickets: DEVSIM_TICKETS.map((t) => ({ ...t })),
     snapshots: [seedSnapshot],
     currentBuffer: files["src/services/pagination.ts"],
@@ -304,6 +392,13 @@ function createCleanSeedState(generation = 1) {
     labOutputTab: "checks",
     probePage: 2.9,
     probeSize: 10,
+    editorFontSize: 13,
+    editorWordWrap: false,
+    labConsoleExpanded: false,
+    labLogFilter: "ALL",
+    customProbeCases: [],
+    terminalHistory: [],
+    fileFilter: "",
     demoBookings: [],
     demoPosts: DEVSIM_P1_DATA.community.map((c) => ({ ...c })),
     communityTrack: "All",

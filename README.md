@@ -9,11 +9,11 @@ DevSim places learners inside a simulated software engineering organization (**N
 ## Core Capabilities
 
 - **Virtual Software Company (`Sprint 14`)**: Interactive 4-column Kanban board (`Ready`, `In Investigation`, `Code Review / QA`, `Shipped`) featuring realistic checkout & order-service tickets (`BUG-101` through `BUG-104`).
-- **Brownfield Code Lab (`BUG-101`)**:
-  - 3-pane Studio IDE (`orders-api` Explorer, editable `src/services/pagination.ts` + read-only `.test.ts` & `README.md`, `Code`/`Diff` views, 2-space `Tab` indentation, `Ctrl+S` snapshots, `Reset File`).
-  - **Deterministic Static AST Verification**: Passes/fails 6 structural edge-case checks safely without executing untrusted learner code (`eval()` / `exec()` are never used).
-  - **Interactive Input Probe**: Live edge-case simulation comparing your current buffer's pagination behavior (`page = 2.9`, `0`, `-3`, `1`, or custom values) against expected outputs.
-  - **Inline Socratic AI Mentor**: Ask contextual questions on your current snapshot or progressively reveal 4 guided Socratic hint stages without copy-paste spoilers.
+- **Brownfield Code Lab v2 (`BUG-101`)**:
+  - 3-pane Studio IDE (`orders-api` searchable Explorer, multi-file tabs for editable `src/services/pagination.ts` + read-only `src/routes/ordersController.ts`, `src/services/pagination.test.ts` & `README.md`, syntax highlighting, clickable line diagnostics, `A-/A+` font & `Wrap` controls, `Code`/`Diff` views, 2-space `Tab` indentation, cursor-preserving `Ctrl+S` snapshots, `Reset File`).
+  - **Deterministic Static AST Verification**: Passes/fails 6 structural edge-case checks safely without executing untrusted learner code (`eval()` / `exec()` are never used). Server-side SHA-256 snapshot hashes remain the authoritative PR truth source.
+  - **5-Tab Engineering Workbench**: Switch cleanly between **Checks (6/6)**, **Test Matrix** (with custom learner regression test builder), **API Simulator** (`GET /api/orders` step-by-step trace & sliced JSON preview), **Incident & Logs**, and an interactive sandbox **Terminal & Git** panel (`help`, `ls`, `cat`, `git status`, `git diff`, `npm test`, `npm run lint`).
+  - **Guided Fix Tracker & Socratic AI Mentor**: Live 3-step fix progress checklist, inline contextual questions, and Stage 1–4 progressive Socratic hint stages without copy-paste spoilers.
 - **Pull Requests, Readiness Engine & Viva Gate (`PR-101`)**:
   - Snapshot SHA-256 hash pinning ensures checks must pass on the latest saved snapshot before PR creation (`HTTP 409 Conflict` if stale).
   - Evaluates 8 weighted engineering competencies (`Problem solving 20%`, `Debugging 20%`, `Code quality 15%`, `Testing 15%`, `System design 10%`, `Git & collaboration 10%`, `Security 5%`, `AI fluency 5%`), clearly marking unassessed dimensions as deferred.
@@ -67,7 +67,17 @@ uvicorn src.backend.main:app --host 127.0.0.1 --port 8000
 
 FastAPI serves both the **REST/SSE API** (`/api/v1/*`, `/healthz`, `/docs`) and the **DevSim Frontend** at **`http://127.0.0.1:8000/`**.
 
-### 4. Run Backend Tests & JS Syntax Checks
+### 4. Deploy to Vercel (Serverless FastAPI + Edge CDN)
+
+The repository includes `vercel.json`, `api/index.py`, root `requirements.txt`, and `scripts/prepare_vercel.mjs`:
+- Static UI assets from `src/two26/` are published to Vercel CDN via `public/` at build time.
+- FastAPI (`api/index.py`) handles `/api/*`, `/healthz`, and `/docs`, falling back automatically to writable `/tmp/devsim.db` when `DEVSIM_DATABASE_URL` is unset (or configure `DEVSIM_DATABASE_URL` with PostgreSQL for multi-instance persistence).
+
+```bash
+npx vercel --prod
+```
+
+### 5. Run Backend Tests & JS Syntax Checks
 
 ```bash
 pytest -v tests/backend/test_devsim_api.py

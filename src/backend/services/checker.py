@@ -160,7 +160,9 @@ def run_bug_101_static_checks(files: dict[str, str], seed_files: dict[str, str])
             "failed_count": 0,
         }
 
-    has_floor = bool(re.search(r"Math\.(?:floor|trunc)\s*\(\s*page\s*\)|parseInt\s*\(\s*String\(\s*page\s*\)", code))
+    has_floor = bool(re.search(r"Math\.(?:floor|trunc)\s*\(\s*page\s*\)|parseInt\s*\(\s*String\(\s*page\s*\)", code)) and not bool(
+        re.search(r"Math\.(?:round|ceil)\s*\(\s*page\s*\)", code)
+    )
     has_clamp = bool(
         re.search(
             r"Math\.max\s*\(\s*1\s*,|Math\.max\s*\([^,]+,\s*1\s*\)|<\s*1\s*\?\s*1\s*:|<=\s*0\s*\?\s*1\s*:",
@@ -178,6 +180,7 @@ def run_bug_101_static_checks(files: dict[str, str], seed_files: dict[str, str])
     readonly_intact = (
         files.get("src/services/pagination.test.ts") == seed_files.get("src/services/pagination.test.ts")
         and files.get("README.md") == seed_files.get("README.md")
+        and (seed_files.get("src/routes/ordersController.ts") is None or files.get("src/routes/ordersController.ts") == seed_files.get("src/routes/ordersController.ts"))
     )
 
     checks = [

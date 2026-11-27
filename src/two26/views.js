@@ -43,15 +43,36 @@ window.DevSimViews = (function () {
     if (!res.ok) {
       return `<div style="padding:8px 10px;border-radius:8px;background:#3a1616;color:#ffd0d0;font-size:11.5px;">${escHtml(res.reason)}</div>`;
     }
+    const orders = typeof DEVSIM_SAMPLE_ORDERS !== "undefined" ? DEVSIM_SAMPLE_ORDERS : [];
+    const sliceOrders = (off, lim) => {
+      if (!orders.length) return [];
+      const arr = orders.slice(off, off + lim);
+      return arr.map((o) => o.id);
+    };
+    const actIds = sliceOrders(res.actual.offset, res.actual.limit);
+    const expIds = sliceOrders(res.expected.offset, res.expected.limit);
+    const sliceLabel = (ids, off) => (ids.length ? `${ids[0]} .. ${ids[ids.length - 1]} (${ids.length})` : off >= orders.length ? `Out of bounds (offset ${off})` : "[]");
+    const stepChip = (k, v, good) => `<span class="lab-trace-chip ${good === false ? "is-bad" : good === true ? "is-ok" : ""}"><b>${k}:</b> ${escHtml(v)}</span>`;
     return `
+      <div class="lab-trace-row">
+        ${stepChip("Raw", res.steps.raw, null)}
+        <span class="lab-trace-arr">→</span>
+        ${stepChip("Floor", res.steps.floored, res.flags.hasFloor)}
+        <span class="lab-trace-arr">→</span>
+        ${stepChip("Clamp >= 1", res.steps.clamped, res.flags.hasClamp)}
+        <span class="lab-trace-arr">→</span>
+        ${stepChip("Offset", res.steps.offset, res.match)}
+        <span class="lab-trace-arr">→</span>
+        ${stepChip("Slice", sliceLabel(actIds, res.actual.offset), res.match)}
+      </div>
       <div class="lab-probe-grid">
         <div class="lab-probe-card" style="border-color:${res.match ? "#2f7a57" : "#873838"};">
-          <div class="mono" style="font-size:10px;color:${res.match ? "#6be5a4" : "#ff8b8b"};font-weight:700;">YOUR BUFFER (${res.match ? "MATCHES SPEC" : "MISMATCH"})</div>
-          <div class="mono" style="margin-top:4px;color:#edf5f2;">{ safePage: ${res.actual.safePage}, offset: ${res.actual.offset}, limit: ${res.actual.limit} }</div>
+          <div class="mono" style="font-size:10px;color:${res.match ? "#6be5a4" : "#ff8b8b"};font-weight:700;">YOUR API RESPONSE (${res.match ? "MATCHES SPEC" : res.actual.offset < 0 ? "NEGATIVE SLICE BUG" : "MISMATCH"})</div>
+          <pre class="mono lab-probe-json">{ "meta": { "safePage": ${res.actual.safePage}, "offset": ${res.actual.offset}, "limit": ${res.actual.limit} }, "items": ${JSON.stringify(actIds.slice(0, 4))} }</pre>
         </div>
         <div class="lab-probe-card">
-          <div class="mono" style="font-size:10px;color:#8fb7a9;font-weight:700;">EXPECTED SPEC</div>
-          <div class="mono" style="margin-top:4px;color:#edf5f2;">{ safePage: ${res.expected.safePage}, offset: ${res.expected.offset}, limit: ${res.expected.limit} }</div>
+          <div class="mono" style="font-size:10px;color:#8fb7a9;font-weight:700;">EXPECTED HTTP 200 RESPONSE</div>
+          <pre class="mono lab-probe-json">{ "meta": { "safePage": ${res.expected.safePage}, "offset": ${res.expected.offset}, "limit": ${res.expected.limit} }, "items": ${JSON.stringify(expIds.slice(0, 4))} }</pre>
         </div>
       </div>
       <div class="mono" style="font-size:10.5px;color:#9fc0b6;">Trace: ${res.notes.map(escHtml).join(" · ")}</div>`;
@@ -362,20 +383,117 @@ window.DevSimViews = (function () {
     return "MD";
   }
 
+  function renderMatrixHtml(ws) {
+    const rows = runPaginationTestMatrix(ws.currentBuffer, ws.customProbeCases || []);
+    const passCount = rows.filter((r) => r.passed).length;
+    return `
+      <div class="lab-matrix-head">
+        <span class="mono" style="font-size:11px;color:#cfe0db;">Behavioral Edge-Case Matrix (${passCount}/${rows.length} passing cleanly)</span>
+        <form id="lab-add-case-form" class="lab-case-form">
+          <input id="custom-case-page" class="lab-probe-input" type="number" step="0.1" placeholder="page (-0.2)" required style="width:94px;" />
+          <input id="custom-case-size" class="lab-probe-input" type="number" min="1" step="1" value="10" style="width:66px;" />
+          <button type="submit" class="lab-probe-chip">+ Add Case</button>
+        </form>
+      </div>
+      <div class="lab-matrix-scroll">
+        <table class="lab-matrix-table">
+          <thead><tr><th>Scenario</th><th>Input</th><th>Expected</th><th>Your Buffer</th><th>Status</th></tr></thead>
+          <tbody>
+            ${rows.map((r) => `
+              <tr>
+                <td>${escHtml(r.label)}</td>
+                <td class="mono">(${r.page}, ${r.pageSize})</td>
+                <td class="mono">{p:${r.expected.safePage}, off:${r.expected.offset}}</td>
+                <td class="mono">{p:${r.actual.safePage}, off:${r.actual.offset}}</td>
+                <td><span class="lab-m-badge ${r.passed ? "is-pass" : "is-fail"}">${r.passed ? "PASS" : "FAIL"}</span></td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderLogsAndIncidentHtml(ws, diags) {
+    const inc = typeof DEVSIM_INCIDENT_META !== "undefined" ? DEVSIM_INCIDENT_META : null;
+    const logs = typeof DEVSIM_SEED_LOGS !== "undefined" ? DEVSIM_SEED_LOGS : [];
+    const flt = ws.labLogFilter || "ALL";
+    const shown = flt === "ALL" ? logs : logs.filter((l) => l.level === flt);
+    return `
+      <div style="display:grid;gap:8px;">
+        ${inc ? `<div class="lab-incident-card">
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
+            <strong class="mono" style="color:#ffd48a;font-size:11px;">${escHtml(inc.id)} • ${escHtml(inc.severity)} • ${escHtml(inc.endpoint)}</strong>
+            <button type="button" class="lab-probe-chip" data-open-file="src/routes/ordersController.ts">Inspect Caller Route →</button>
+          </div>
+          <p style="margin:5px 0 0;font-size:11.5px;color:#d6cfc7;"><strong>Observed:</strong> ${escHtml(inc.observed)}</p>
+        </div>` : ""}
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <div class="lab-mode-seg">
+            ${["ALL", "ERROR", "WARN", "INFO"].map((lv) => `<button type="button" class="lab-mode-btn ${flt === lv ? "is-active" : ""}" data-log-filter="${lv}">${lv}</button>`).join("")}
+          </div>
+          <span class="mono" style="font-size:10.5px;color:#8fb7a9;">${diags.length} live editor diagnostic(s)</span>
+        </div>
+        ${shown.map((l) => `<div class="lab-log-row mono"><span class="lab-log-lvl is-${l.level.toLowerCase()}">${l.level}</span><span style="color:#7fa79c;">${l.ts}</span><span style="color:#9fd6ff;">[${l.reqId}]</span><span>${escHtml(l.msg)}</span></div>`).join("")}
+      </div>`;
+  }
+
+  function renderTerminalAndGitHtml(ws, snap, dirty) {
+    const history = ws.terminalHistory && ws.terminalHistory.length
+      ? ws.terminalHistory
+      : [
+          { cmd: "git status", out: `On branch fix/bug-101-pagination\nChanges not staged: ${dirty ? "modified: src/services/pagination.ts (unsaved)" : "clean snapshot v" + snap.version}` },
+        ];
+    return `
+      <div style="display:grid;gap:8px;">
+        <div class="lab-git-strip mono">
+          <span>Branch: <strong>fix/bug-101-pagination</strong></span>
+          <span>Snapshot: <strong>v${snap.version} (${escHtml(snap.contentHash)})</strong></span>
+          <span>Working tree: <strong style="color:${dirty ? "#ffd48a" : "#7cf0b4"};">${dirty ? "M src/services/pagination.ts" : "Clean"}</strong></span>
+        </div>
+        <div class="lab-term-box mono">
+          ${history.slice(-6).map((h) => `<div class="lab-term-entry"><div style="color:#7cf0b4;">$ ${escHtml(h.cmd)}</div><pre style="margin:2px 0 6px;white-space:pre-wrap;color:#d6e5df;font-size:11px;">${escHtml(h.out)}</pre></div>`).join("")}
+          <form id="lab-term-form" class="lab-term-input-row">
+            <span style="color:#6be5a4;">devsim@novacart:~/orders-api$</span>
+            <input id="lab-term-input" class="lab-term-input mono" type="text" autocomplete="off" placeholder="Try: help | ls | npm test | npm run lint | git status | git diff | clear" />
+          </form>
+        </div>
+      </div>`;
+  }
+
   function renderSimulationLabHtml(opts) {
     const { ws, snap, run, dirty, current, labViewMode, isBusyRunning, isOnline } = opts;
     const ticket = ws.tickets.find((t) => t.id === "BUG-101") || DEVSIM_TICKETS[0];
+    const allFilePaths = Object.keys(snap.files);
+    if (DEVSIM_SEED_FILES["src/routes/ordersController.ts"] && !snap.files["src/routes/ordersController.ts"]) {
+      snap.files["src/routes/ordersController.ts"] = DEVSIM_SEED_FILES["src/routes/ordersController.ts"];
+    }
+    const filterQ = (ws.fileFilter || "").trim().toLowerCase();
+    const visibleFiles = Object.keys(snap.files).filter((f) => !filterQ || f.toLowerCase().includes(filterQ));
+    const openTabs = (ws.openTabs && ws.openTabs.length ? ws.openTabs : [ws.activeFile]).filter((f) => snap.files[f] !== undefined);
+    if (!openTabs.includes(ws.activeFile) && snap.files[ws.activeFile] !== undefined) openTabs.push(ws.activeFile);
+
     const isEditable = ws.activeFile === "src/services/pagination.ts";
     const shownText = isEditable ? ws.currentBuffer : (snap.files[ws.activeFile] || DEVSIM_SEED_FILES[ws.activeFile] || "");
     const lineList = shownText.split("\n");
     const lines = Math.max(14, lineList.length);
-    const gutter = Array.from({ length: lines }, (_, i) => `<div>${i + 1}</div>`).join("");
+    const diags = detectBufferDiagnostics(ws.currentBuffer);
+    const diagByLine = {};
+    if (isEditable) diags.forEach((d) => { if (!diagByLine[d.line]) diagByLine[d.line] = d; });
+    const gutter = Array.from({ length: lines }, (_, i) => {
+      const ln = i + 1;
+      const d = diagByLine[ln];
+      return `<div class="lab-gutter-ln ${d ? `has-${d.severity}` : ""}" ${d ? `title="${escHtml(d.message)}" data-jump-line="${ln}"` : ""}>${d ? `<span class="lab-gutter-dot"></span>` : ""}${ln}</div>`;
+    }).join("");
+
     const diffRows = computeLineDiff(DEVSIM_SEED_FILES["src/services/pagination.ts"], ws.currentBuffer);
     const canSubmit = !ws.submittedPr && current && run && run.status !== "error";
-    const outTab = ws.labOutputTab === "probe" ? "probe" : "checks";
+    const outTab = ["checks", "matrix", "probe", "logs", "terminal"].includes(ws.labOutputTab) ? ws.labOutputTab : "checks";
     const pPage = ws.probePage !== undefined ? ws.probePage : 2.9;
     const pSize = ws.probeSize !== undefined ? ws.probeSize : 10;
-    const lastMentor = ws.demoBookings.find((b) => /Mentor|Technical/i.test(b.mentorName || ""));
+    const fontSize = ws.editorFontSize || 13;
+    const lineHeight = Math.round(fontSize * 1.68);
+    const probeFlags = (simulatePaginationProbe(ws.currentBuffer, 2.9, 10).flags) || {};
+    const lastMentor = ws.demoBookings.find((b) => /Mentor|Technical|Debugger|Assistant/i.test(b.mentorName || ""));
+    const otherTickets = ws.tickets.filter((t) => t.id !== "BUG-101" && t.id.startsWith("BUG-10"));
 
     return `
       <div class="ws-narrow-banner">Best experienced on desktop width — ticket actions and navigation remain available below.</div>
@@ -387,9 +505,13 @@ window.DevSimViews = (function () {
           <span id="lab-dirty-badge" class="ws-badge ${dirty ? "badge-warn" : "badge-ok"}">${dirty ? "Unsaved edit (dirty)" : `Saved v${snap.version} (${snap.contentHash})`}</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:7px;align-items:center;">
+          ${otherTickets.length ? `<select id="lab-scenario-jump" class="ws-select" aria-label="Related Sprint Scenarios" title="Inspect related sprint tickets">
+            <option value="BUG-101" selected>Scenario: BUG-101 (Interactive)</option>
+            ${otherTickets.map((ot) => `<option value="${escHtml(ot.id)}">Preview: ${escHtml(ot.id)} — ${escHtml(ot.service)}</option>`).join("")}
+          </select>` : ""}
           <button type="button" class="ws-btn" id="lab-reset-file-btn" title="Restore starter buggy code">Reset File</button>
           <button type="button" class="ws-btn" id="lab-save-btn">Save (Ctrl+S)</button>
-          <button type="button" class="ws-btn ws-btn-primary" id="lab-run-btn" ${isBusyRunning ? "disabled" : ""}>${isBusyRunning ? "Checking..." : "Run Checks (Ctrl+R)"}</button>
+          <button type="button" class="ws-btn ws-btn-primary" id="lab-run-btn" ${isBusyRunning ? "disabled" : ""}>${isBusyRunning ? "Running..." : "Run Checks (Ctrl+R)"}</button>
           ${ws.submittedPr ? `<button type="button" class="ws-btn" id="view-submitted-pr-btn">View ${escHtml(ws.submittedPr.pr_code || ws.submittedPr.id)} →</button>` : `<button type="button" class="ws-btn ${canSubmit ? "ws-pr-unlocked" : ""}" id="open-pr-modal-btn" ${canSubmit ? "" : "disabled"}>Submit PR →</button>`}
         </div>
       </div>
@@ -397,52 +519,106 @@ window.DevSimViews = (function () {
         <aside class="lab-explorer">
           <div>
             <div class="lab-explorer-label">EXPLORER • ORDERS-API</div>
-            ${Object.keys(snap.files).map((f) => `<button type="button" class="lab-file-btn ${ws.activeFile === f ? "is-active" : ""}" data-lab-file="${escHtml(f)}" title="${escHtml(f)}"><span class="lab-file-ext">${fileExtBadge(f)}</span><span class="lab-file-name">${escHtml(f.split("/").pop())}</span></button>`).join("")}
+            <input id="lab-file-filter" class="lab-file-search mono" type="search" placeholder="Filter files..." value="${escHtml(ws.fileFilter || "")}" aria-label="Filter repository files" />
+            ${visibleFiles.map((f) => {
+              const isMod = f === "src/services/pagination.ts" && dirty;
+              const isRo = f !== "src/services/pagination.ts";
+              return `<button type="button" class="lab-file-btn ${ws.activeFile === f ? "is-active" : ""}" data-lab-file="${escHtml(f)}" title="${escHtml(f)}">
+                <span class="lab-file-ext">${fileExtBadge(f)}</span>
+                <span class="lab-file-name">${escHtml(f.split("/").pop())}</span>
+                ${isMod ? `<span class="lab-mod-badge" title="Modified">M</span>` : isRo ? `<span class="lab-ro-badge" title="Read-only">RO</span>` : ""}
+              </button>`;
+            }).join("")}
           </div>
           <div class="lab-accept-card">
             <div class="lab-explorer-label" style="margin-bottom:4px;">ACCEPTANCE CRITERIA</div>
             ${renderAcceptanceHtml(ticket.acceptanceCriteria || [], run)}
           </div>
+          <div id="lab-diag-box" class="lab-accept-card">
+            <div class="lab-explorer-label" style="margin-bottom:4px;">LIVE DIAGNOSTICS (${diags.length})</div>
+            ${diags.length === 0
+              ? `<div style="font-size:11px;color:#7cf0b4;">✓ No structural defects detected in pagination.ts</div>`
+              : diags.map((d) => `<button type="button" class="lab-diag-item is-${d.severity}" data-jump-line="${d.line}"><span class="mono">L${d.line}:</span> ${escHtml(d.message)}</button>`).join("")}
+          </div>
         </aside>
 
         <section class="lab-center">
+          <div class="lab-tabs-strip" role="tablist" aria-label="Open files">
+            ${openTabs.map((f) => `
+              <div class="lab-open-tab ${ws.activeFile === f ? "is-active" : ""}">
+                <button type="button" class="lab-open-tab-btn" data-lab-file="${escHtml(f)}">
+                  <span>${escHtml(f.split("/").pop())}</span>
+                  ${f === "src/services/pagination.ts" && dirty ? `<span class="lab-unsaved-dot" title="Unsaved changes">●</span>` : ""}
+                </button>
+                ${openTabs.length > 1 ? `<button type="button" class="lab-tab-close" data-close-tab="${escHtml(f)}" aria-label="Close ${escHtml(f)}">×</button>` : ""}
+              </div>`).join("")}
+          </div>
           <div class="lab-editor-head">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span class="mono" style="color:#ffffff;font-weight:600;">${escHtml(ws.activeFile)}</span>
               <span class="ws-badge" style="background:${isEditable ? "rgba(107,229,164,0.16)" : "rgba(255,255,255,0.08)"};color:${isEditable ? "#7cf0b4" : "#a8bab4"};">${isEditable ? "Editable" : "Read-only"}</span>
-              <span class="mono" style="color:#7fa79c;font-size:10px;">${lineList.length} lines • v${snap.version} • ${isOnline ? "Server AST" : "Offline AST"}</span>
+              <span class="mono" style="color:#7fa79c;font-size:10px;">${lineList.length} lines • v${snap.version} • ${isOnline ? "Server SHA-256" : "Offline Preview"}</span>
             </div>
-            <div class="lab-mode-seg" role="group" aria-label="Editor view mode">
-              <button type="button" class="lab-mode-btn ${labViewMode === "editor" ? "is-active" : ""}" data-lab-mode="editor">Code</button>
-              <button type="button" class="lab-mode-btn ${labViewMode === "diff" ? "is-active" : ""}" data-lab-mode="diff">Diff</button>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <div class="lab-mode-seg" role="group" aria-label="Editor font size">
+                <button type="button" class="lab-mode-btn" data-editor-font="-1" title="Smaller font">A-</button>
+                <span class="mono" style="font-size:10px;color:#8fb7a9;padding:3px 5px;">${fontSize}px</span>
+                <button type="button" class="lab-mode-btn" data-editor-font="1" title="Larger font">A+</button>
+              </div>
+              <button type="button" class="lab-mode-btn ${ws.editorWordWrap ? "is-active" : ""}" id="lab-wrap-btn" style="border:1px solid #2c4a44;">Wrap</button>
+              <div class="lab-mode-seg" role="group" aria-label="Editor view mode">
+                <button type="button" class="lab-mode-btn ${labViewMode === "editor" ? "is-active" : ""}" data-lab-mode="editor">Code</button>
+                <button type="button" class="lab-mode-btn ${labViewMode === "diff" ? "is-active" : ""}" data-lab-mode="diff">Diff</button>
+              </div>
             </div>
           </div>
           ${
             labViewMode === "diff"
-              ? `<pre class="mono" style="margin:0;padding:14px;height:300px;overflow:auto;font-size:12px;line-height:21px;">${diffRows.map((r) => `<span style="display:block;color:${r.kind === "add" ? "#6be5a4" : r.kind === "del" ? "#ff8b8b" : "#9db3ac"}">${escHtml(r.text)}</span>`).join("")}</pre>`
-              : `<div class="lab-editor-wrap"><div id="lab-gutter" class="lab-gutter" aria-hidden="true">${gutter}</div><label for="lab-editor" class="sr-only">Code editor</label><textarea id="lab-editor" class="lab-textarea" spellcheck="false" ${isEditable ? "" : "readonly"}>${escHtml(shownText)}</textarea></div>`
+              ? `<pre class="mono" style="margin:0;padding:14px;height:316px;overflow:auto;font-size:${fontSize}px;line-height:${lineHeight}px;">${diffRows.map((r) => `<span style="display:block;color:${r.kind === "add" ? "#6be5a4" : r.kind === "del" ? "#ff8b8b" : "#9db3ac"}">${escHtml(r.text)}</span>`).join("")}</pre>`
+              : `<div class="lab-editor-wrap" style="--ed-fs:${fontSize}px;--ed-lh:${lineHeight}px;">
+                  <div id="lab-gutter" class="lab-gutter" aria-hidden="true">${gutter}</div>
+                  <div class="lab-code-stage ${ws.editorWordWrap ? "is-wrap" : ""}">
+                    <pre id="lab-highlight" class="lab-highlight" aria-hidden="true">${highlightCodeToHtml(shownText, ws.activeFile)}</pre>
+                    <label for="lab-editor" class="sr-only">Code editor</label>
+                    <textarea id="lab-editor" class="lab-textarea lab-textarea-hl" spellcheck="false" ${isEditable ? "" : "readonly"}>${escHtml(shownText)}</textarea>
+                  </div>
+                </div>`
           }
-          <div class="lab-results">
+          <div class="lab-results ${ws.labConsoleExpanded ? "is-expanded" : ""}">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:10px;align-items:center;">
-              <div class="lab-mode-seg" role="group" aria-label="Terminal output mode">
+              <div class="lab-mode-seg" role="group" aria-label="Engineering workbench tabs">
                 <button type="button" class="lab-mode-btn ${outTab === "checks" ? "is-active" : ""}" data-lab-output="checks">Checks (${run ? `${run.passedCount}/${run.checks.length}` : "0/6"})</button>
-                <button type="button" class="lab-mode-btn ${outTab === "probe" ? "is-active" : ""}" data-lab-output="probe">Input Probe</button>
+                <button type="button" class="lab-mode-btn ${outTab === "matrix" ? "is-active" : ""}" data-lab-output="matrix">Test Matrix</button>
+                <button type="button" class="lab-mode-btn ${outTab === "probe" ? "is-active" : ""}" data-lab-output="probe">API Simulator</button>
+                <button type="button" class="lab-mode-btn ${outTab === "logs" ? "is-active" : ""}" data-lab-output="logs">Logs</button>
+                <button type="button" class="lab-mode-btn ${outTab === "terminal" ? "is-active" : ""}" data-lab-output="terminal">Terminal &amp; Git</button>
               </div>
-              <span id="lab-run-status-badge" class="ws-badge ${!current ? "badge-warn" : run.status === "passed" ? "badge-ok" : "badge-err"}">${!current ? "⚠ Stale — rerun after saving" : run.status === "error" ? "✖ Checker Error" : run.status === "passed" ? "✓ All checks passed" : `✖ ${run.failedCount} check(s) failing`}</span>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span id="lab-run-status-badge" class="ws-badge ${!current ? "badge-warn" : run.status === "passed" ? "badge-ok" : "badge-err"}">${!current ? "⚠ Stale — rerun after saving" : run.status === "error" ? "✖ Checker Error" : run.status === "passed" ? "✓ All checks passed" : `✖ ${run.failedCount} check(s) failing`}</span>
+                <button type="button" class="lab-probe-chip" id="lab-expand-console-btn">${ws.labConsoleExpanded ? "Compact ▾" : "Expand ▴"}</button>
+              </div>
             </div>
             ${
               outTab === "probe"
                 ? `<div class="lab-probe-box">
                     <div class="lab-probe-row">
+                      <span class="mono" style="font-size:11px;color:#7cf0b4;font-weight:700;">GET /api/orders</span>
                       <label class="mono" style="font-size:11px;color:#9fc0b6;">page: <input id="probe-page-input" class="lab-probe-input" type="number" step="0.1" value="${escHtml(pPage)}" /></label>
-                      <label class="mono" style="font-size:11px;color:#9fc0b6;">size: <input id="probe-size-input" class="lab-probe-input" type="number" min="1" step="1" value="${escHtml(pSize)}" /></label>
+                      <label class="mono" style="font-size:11px;color:#9fc0b6;">pageSize: <input id="probe-size-input" class="lab-probe-input" type="number" min="1" step="1" value="${escHtml(pSize)}" /></label>
                       <button type="button" class="lab-probe-chip" data-probe-preset="2.9">page=2.9</button>
                       <button type="button" class="lab-probe-chip" data-probe-preset="0">page=0</button>
                       <button type="button" class="lab-probe-chip" data-probe-preset="-3">page=-3</button>
+                      <button type="button" class="lab-probe-chip" data-probe-preset="-0.5">page=-0.5</button>
                       <button type="button" class="lab-probe-chip" data-probe-preset="1">page=1</button>
                     </div>
                     <div id="probe-result-slot">${renderProbeResultHtml(ws.currentBuffer, pPage, pSize)}</div>
                   </div>`
+                : outTab === "matrix"
+                ? renderMatrixHtml(ws)
+                : outTab === "logs"
+                ? renderLogsAndIncidentHtml(ws, diags)
+                : outTab === "terminal"
+                ? renderTerminalAndGitHtml(ws, snap, dirty)
                 : run && run.status === "error"
                 ? `<div style="padding:10px;border-radius:10px;background:#3a1616;color:#ffd0d0;font-size:12px;">${escHtml(run.errorMessage)}</div>`
                 : run ? run.checks.map((c, idx) => `<div class="check-row" style="--stagger:${idx};padding:8px 10px;border-radius:9px;margin-bottom:6px;background:${c.status === "passed" ? "#162d24" : "#311818"};font-size:11.5px;"><span class="mono" style="font-weight:600;color:${c.status === "passed" ? "#6be5a4" : "#ff8b8b"};">${c.status === "passed" ? "PASS" : "FAIL"} ${escHtml(c.name)}</span><div style="color:#d6cfc7;margin-top:2px;">${escHtml(c.explanation)}</div></div>`).join("") : ""
@@ -451,6 +627,19 @@ window.DevSimViews = (function () {
         </section>
 
         <aside class="lab-mentor-pane">
+          <div class="lab-guide-card">
+            <div class="mono" style="font-size:10px;font-weight:700;color:#142522;margin-bottom:6px;">GUIDED FIX CHECKLIST</div>
+            <ul id="lab-guide-list" class="lab-guide-list">
+              <li class="${probeFlags.hasFloor ? "is-done" : ""}"><span>${probeFlags.hasFloor ? "✓" : "1."}</span><span>Floor fractional pages first (<code>Math.floor</code>)</span></li>
+              <li class="${probeFlags.hasClamp ? "is-done" : ""}"><span>${probeFlags.hasClamp ? "✓" : "2."}</span><span>Clamp lower bound to <code>>= 1</code></span></li>
+              <li class="${probeFlags.offsetUsesMinusOne ? "is-done" : ""}"><span>${probeFlags.offsetUsesMinusOne ? "✓" : "3."}</span><span>Shift 1-based offset <code>(safePage - 1) * pageSize</code></span></li>
+            </ul>
+            <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;">
+              <button type="button" class="ws-btn" style="padding:4px 9px;font-size:10.5px;" data-open-file="src/routes/ordersController.ts">Caller Route</button>
+              <button type="button" class="ws-btn" style="padding:4px 9px;font-size:10.5px;" data-jump-console="probe">API Simulator</button>
+              <button type="button" class="ws-btn" style="padding:4px 9px;font-size:10.5px;" data-jump-console="matrix">Test Matrix</button>
+            </div>
+          </div>
           <div>
             <div class="mono" style="font-size:10.5px;font-weight:700;color:#142522;margin-bottom:4px;">SOCRATIC AI MENTOR</div>
             <p style="margin:0;font-size:11.5px;color:#52615c;">Progressive hints &amp; live questions on your current edit.</p>
@@ -464,6 +653,7 @@ window.DevSimViews = (function () {
             ${[0, 1, 2, 3].map((i) => `<button type="button" class="ws-btn" data-hint-idx="${i}" ${i > ws.revealedHints ? "disabled" : ""} style="padding:5px 10px;font-size:11px;${i < ws.revealedHints ? "background:#2e5e55;border-color:#2e5e55;color:#fff;" : ""}">Stage ${i + 1}</button>`).join("")}
           </div>
           ${ws.hintsByStage.slice(0, ws.revealedHints).map((h) => `<div class="lab-hint-card">${escHtml(h)}</div>`).join("")}
+          <div class="lab-shortcut-note mono">Shortcuts: Ctrl+S Save · Ctrl+R Checks · Tab Indent</div>
         </aside>
       </div>`;
   }

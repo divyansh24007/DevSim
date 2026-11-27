@@ -32,6 +32,16 @@ BUG_101_SEED_FILES = {
         "  return { safePage: page, offset, limit: pageSize };\n"
         "}\n"
     ),
+    "src/routes/ordersController.ts": (
+        "// src/routes/ordersController.ts — Read-only API route handler (call path for BUG-101)\n"
+        'import { calculatePaginationOffset } from "../services/pagination";\n\n'
+        "export function listOrdersHandler(rawPage: number, rawSize: number, ordersDb: string[]) {\n"
+        "  // Calls calculatePaginationOffset directly from query parameters\n"
+        "  const { safePage, offset, limit } = calculatePaginationOffset(rawPage, rawSize);\n"
+        "  const items = ordersDb.slice(offset, offset + limit);\n"
+        "  return { status: 200, meta: { safePage, offset, limit, total: ordersDb.length }, items };\n"
+        "}\n"
+    ),
     "src/services/pagination.test.ts": (
         "// src/services/pagination.test.ts — Read-only test suite\n"
         'describe("BUG-101: calculatePaginationOffset", () => {\n'
@@ -90,6 +100,11 @@ def ensure_demo_user(db: Session, email: str, display_name: str, role: str, trac
 
 def seed_database(db: Session) -> None:
     """Idempotently populate NovaCart Engineering Sprint 14, tickets, users, and starter Q&A."""
+    existing_bug = db.scalar(select(Ticket).where(Ticket.code == "BUG-101"))
+    if existing_bug and "src/routes/ordersController.ts" not in (existing_bug.seed_files_json or {}):
+        existing_bug.seed_files_json = dict(BUG_101_SEED_FILES)
+        existing_bug.readonly_paths_json = ["src/routes/ordersController.ts", "src/services/pagination.test.ts", "README.md"]
+
     if not db.scalar(select(Organization).where(Organization.name == "NovaCart Engineering")):
         org = Organization(name="NovaCart Engineering", kind="simulated_company", settings_json={"domain": "e-commerce"})
         db.add(org)
@@ -131,7 +146,7 @@ def seed_database(db: Session) -> None:
                     "Page 0 and negative values normalize to page 1",
                 ],
                 editable_paths_json=["src/services/pagination.ts"],
-                readonly_paths_json=["src/services/pagination.test.ts", "README.md"],
+                readonly_paths_json=["src/routes/ordersController.ts", "src/services/pagination.test.ts", "README.md"],
                 target_dimensions_json=["Problem solving", "Debugging", "Code quality", "Testing"],
                 seed_files_json=BUG_101_SEED_FILES,
                 viva_prompts_json=[

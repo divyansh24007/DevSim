@@ -1,6 +1,7 @@
 """FastAPI entrypoint configuring database startup seed, CORS, static UI, and /api/v1 routers."""
 
 from contextlib import asynccontextmanager
+import os
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -40,14 +41,16 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
+        allow_origin_regex=r"https://.*\.vercel\.app",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
     @app.get("/healthz", tags=["health"])
+    @app.get("/api/v1/healthz", tags=["health"])
     def healthcheck() -> dict:
-        return {"status": "ok", "service": "devsim-api", "env": settings.env}
+        return {"status": "ok", "service": "devsim-api", "env": settings.env, "vercel": bool(os.environ.get("VERCEL"))}
 
     app.include_router(api_router)
     if _TWO26_DIR.is_dir():

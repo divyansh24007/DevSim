@@ -9,33 +9,46 @@ window.DevSimApi = (function () {
   function candidateBases() {
     const loc = window.location;
     const list = [];
-    if (loc && loc.port === "8000" && loc.protocol.startsWith("http")) {
+    const isLocalHost = loc && (loc.hostname === "localhost" || loc.hostname === "127.0.0.1");
+    const isSplitDevPort = loc && ["4173", "3000", "5173"].includes(loc.port);
+    if (loc && loc.protocol.startsWith("http")) {
+      if (isLocalHost && isSplitDevPort) {
+        const host8000 = `http://${loc.hostname}:8000`;
+        [host8000, "http://127.0.0.1:8000", "http://localhost:8000", loc.origin].forEach((u) => {
+          if (u && !list.includes(u)) list.push(u);
+        });
+        return list;
+      }
       list.push(loc.origin);
+      if (isLocalHost) {
+        ["http://127.0.0.1:8000", "http://localhost:8000"].forEach((u) => {
+          if (!list.includes(u)) list.push(u);
+        });
+      }
+      return list;
     }
-    const host8000 = loc && loc.hostname ? `http://${loc.hostname}:8000` : "";
-    [host8000, "http://127.0.0.1:8000", "http://localhost:8000"].forEach((u) => {
-      if (u && !list.includes(u)) list.push(u);
-    });
-    return list;
+    return ["http://127.0.0.1:8000", "http://localhost:8000"];
   }
 
   async function detectBackend() {
     for (const base of candidateBases()) {
-      try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 1400);
-        const res = await fetch(`${base}/healthz`, { signal: ctrl.signal });
-        clearTimeout(timer);
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.service === "devsim-api") {
-            activeBaseUrl = `${base}/api/v1`;
-            online = true;
-            return true;
+      for (const probePath of ["/api/v1/healthz", "/healthz"]) {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 2000);
+          const res = await fetch(`${base}${probePath}`, { signal: ctrl.signal });
+          clearTimeout(timer);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.service === "devsim-api") {
+              activeBaseUrl = `${base}/api/v1`;
+              online = true;
+              return true;
+            }
           }
+        } catch {
+          // Try next candidate path/origin cleanly
         }
-      } catch {
-        // Try next candidate backend origin cleanly
       }
     }
     online = false;
@@ -60,6 +73,10 @@ window.DevSimApi = (function () {
       headers,
       body: opts.body ? JSON.stringify(opts.body) : undefined,
     });
+    if (res.status === 401 && !opts.skipAuth && !opts._retried) {
+      await demoLogin(role, opts.track || "Backend");
+      return request(path, { ...opts, _retried: true });
+    }
     if (!res.ok) {
       let detail = `HTTP ${res.status}`;
       try {

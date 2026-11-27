@@ -141,6 +141,17 @@
   function renderWorkspace() {
     const root = document.getElementById("workspace-root");
     if (!root) return;
+    const prevEd = document.getElementById("lab-editor");
+    const edState = prevEd ? {
+      focused: document.activeElement === prevEd,
+      start: prevEd.selectionStart,
+      end: prevEd.selectionEnd,
+      top: prevEd.scrollTop,
+      left: prevEd.scrollLeft,
+    } : null;
+    const prevFilter = document.getElementById("lab-file-filter");
+    const fltFocused = prevFilter && document.activeElement === prevFilter ? prevFilter.selectionStart : null;
+
     const isLive = DevSimApi.isOnline();
     const snap = latestSnapshot();
     const run = latestRun();
@@ -167,7 +178,7 @@
       <div class="ws-shell">
         <div class="ws-truth-bar">
           <div class="ws-controls-cluster">
-            <span class="ws-badge ${isLive ? "badge-ok" : "badge-warn"}">${isLive ? "● FastAPI + SQLite Live" : "○ Local Fallback Mode"}</span>
+            <span class="ws-badge ${isLive ? "badge-ok" : "badge-warn"}">${isLive ? "● FastAPI + Live API" : "○ Local Preview Mode"}</span>
             <strong>${escHtml(ws.orgName || DEVSIM_COMPANY.org)}</strong>
             ${DevSimViews.renderStepperHtml(ws, run)}
             ${storageNotice ? `<span style="color:#ffd88a;">(${escHtml(storageNotice)})</span>` : ""}
@@ -193,6 +204,25 @@
         </div>
       </div>`;
     bindWorkspaceEvents(root);
+
+    const nextEd = document.getElementById("lab-editor");
+    if (nextEd && edState) {
+      nextEd.scrollTop = edState.top;
+      nextEd.scrollLeft = edState.left;
+      const g = document.getElementById("lab-gutter");
+      const hl = document.getElementById("lab-highlight");
+      if (g) g.scrollTop = edState.top;
+      if (hl) { hl.scrollTop = edState.top; hl.scrollLeft = edState.left; }
+      if (edState.focused) {
+        nextEd.focus({ preventScroll: true });
+        try { nextEd.setSelectionRange(edState.start, edState.end); } catch { /* ignore */ }
+      }
+    }
+    const nextFilter = document.getElementById("lab-file-filter");
+    if (nextFilter && fltFocused !== null) {
+      nextFilter.focus({ preventScroll: true });
+      try { nextFilter.setSelectionRange(fltFocused, fltFocused); } catch { /* ignore */ }
+    }
   }
 
   async function switchPersona(role) {
@@ -257,24 +287,124 @@
     if (window.DevSimSysDesign) DevSimSysDesign.bindEvents(root, ws, { persistState, renderWorkspace, refreshSprintAndPortfolio, setToast });
   }
 
+  function openFileTab(filePath) {
+    ws.openTabs = Array.isArray(ws.openTabs) ? ws.openTabs.slice() : ["src/services/pagination.ts"];
+    if (!ws.openTabs.includes(filePath)) ws.openTabs.push(filePath);
+    ws.activeFile = filePath;
+    renderWorkspace();
+  }
+
+  function jumpToEditorLine(lineNumber) {
+    ws.activeFile = "src/services/pagination.ts";
+    labViewMode = "editor";
+    openFileTab("src/services/pagination.ts");
+    const ed = document.getElementById("lab-editor");
+    if (!ed) return;
+    const lines = ed.value.split("\n");
+    const targetIdx = Math.max(0, Math.min(lines.length - 1, lineNumber - 1));
+    let charPos = 0;
+    for (let i = 0; i < targetIdx; i++) charPos += lines[i].length + 1;
+    ed.focus();
+    ed.setSelectionRange(charPos, charPos + lines[targetIdx].length);
+    const lh = Math.round((ws.editorFontSize || 13) * 1.68);
+    ed.scrollTop = Math.max(0, targetIdx * lh - 60);
+    const g = document.getElementById("lab-gutter");
+    const hl = document.getElementById("lab-highlight");
+    if (g) g.scrollTop = ed.scrollTop;
+    if (hl) hl.scrollTop = ed.scrollTop;
+  }
+
+  function runTerminalCmd(rawCmd) {
+    const cmd = rawCmd.trim();
+    if (!cmd) return;
+    ws.terminalHistory = Array.isArray(ws.terminalHistory) ? ws.terminalHistory.slice() : [];
+    const snap = latestSnapshot();
+    const parts = cmd.split(/\s+/);
+    const base = parts[0].toLowerCase();
+    let out = "";
+    if (cmd === "clear") {
+      ws.terminalHistory = [];
+      renderWorkspace();
+      return;
+    } else if (base === "help") {
+      out = "Available sandbox commands: help, ls, cat <file>, git status, git diff, npm test, npm run lint, clear";
+    } else if (base === "ls") {
+      out = Object.keys(snap.files).join("\n");
+    } else if (base === "cat" && parts[1]) {
+      const target = Object.keys(snap.files).find((k) => k === parts[1] || k.endsWith("/" + parts[1]) || k.endsWith(parts[1]));
+      out = target ? (target === "src/services/pagination.ts" ? ws.currentBuffer : snap.files[target]) : `cat: ${parts[1]}: No such file in ticket scope`;
+    } else if (cmd === "git status") {
+      out = `On branch fix/bug-101-pagination\nSnapshot: v${snap.version} (${snap.contentHash})\n` +
+        (isDirty() ? "Changes not committed:\n  modified:   src/services/pagination.ts" : "nothing to commit on working buffer");
+    } else if (cmd === "git diff") {
+      const rows = computeLineDiff(DEVSIM_SEED_FILES["src/services/pagination.ts"], ws.currentBuffer).filter((r) => r.kind !== "ctx");
+      out = rows.length ? rows.map((r) => r.text).join("\n") : "No line differences against Sprint 14 seed.";
+    } else if (cmd === "npm run lint" || cmd === "lint") {
+      const diags = detectBufferDiagnostics(ws.currentBuffer);
+      out = diags.length ? diags.map((d) => `pagination.ts:${d.line} [${d.severity}] ${d.message}`).join("\n") : "ESLint/TS diagnostics: 0 errors, 0 warnings.";
+    } else if (cmd === "npm test" || cmd === "vitest" || cmd === "test") {
+      const mat = runPaginationTestMatrix(ws.currentBuffer, ws.customProbeCases || []);
+      const passed = mat.filter((m) => m.passed).length;
+      out = mat.map((m) => `${m.passed ? "PASS" : "FAIL"} ${m.label} -> actual {p:${m.actual.safePage}, off:${m.actual.offset}} (expected {p:${m.expected.safePage}, off:${m.expected.offset}})`).join("\n") +
+        `\n\nSummary: ${passed}/${mat.length} behavioral vectors passing. Click "Run Checks" to persist server run.`;
+    } else {
+      out = `Sandbox shell blocked or unknown command: "${cmd}". Type "help" to list allowed DevSim commands.`;
+    }
+    ws.terminalHistory.push({ cmd, out });
+    persistState();
+    renderWorkspace();
+    const ti = document.getElementById("lab-term-input");
+    if (ti) ti.focus();
+  }
+
   function bindLabEditorEvents(root) {
     const editor = document.getElementById("lab-editor");
     const gutter = document.getElementById("lab-gutter");
+    const highlight = document.getElementById("lab-highlight");
     const updateProbeSlot = () => {
       const slot = document.getElementById("probe-result-slot");
       if (slot) slot.innerHTML = DevSimViews.renderProbeResultHtml(ws.currentBuffer, ws.probePage, ws.probeSize);
     };
     if (editor && gutter) {
-      editor.addEventListener("scroll", () => { gutter.scrollTop = editor.scrollTop; });
+      gutter.addEventListener("click", (e) => {
+        const el = e.target.closest("[data-jump-line]");
+        if (el) jumpToEditorLine(Number(el.dataset.jumpLine));
+      });
+      editor.addEventListener("scroll", () => {
+        gutter.scrollTop = editor.scrollTop;
+        if (highlight) { highlight.scrollTop = editor.scrollTop; highlight.scrollLeft = editor.scrollLeft; }
+      });
       editor.addEventListener("input", () => {
         if (ws.activeFile !== "src/services/pagination.ts") return;
         ws.currentBuffer = editor.value;
-        gutter.innerHTML = Array.from({ length: Math.max(14, editor.value.split("\n").length) }, (_, i) => `<div>${i + 1}</div>`).join("");
+        if (highlight) highlight.innerHTML = highlightCodeToHtml(editor.value, ws.activeFile);
+        const diags = detectBufferDiagnostics(editor.value);
+        const diagMap = {};
+        diags.forEach((d) => { if (!diagMap[d.line]) diagMap[d.line] = d; });
+        gutter.innerHTML = Array.from({ length: Math.max(14, editor.value.split("\n").length) }, (_, i) => {
+          const ln = i + 1;
+          const d = diagMap[ln];
+          return `<div class="lab-gutter-ln ${d ? `has-${d.severity}` : ""}" ${d ? `title="${escHtml(d.message)}" data-jump-line="${ln}"` : ""}>${d ? `<span class="lab-gutter-dot"></span>` : ""}${ln}</div>`;
+        }).join("");
         const snap = latestSnapshot(), run = latestRun(), dirty = isDirty(), current = isRunCurrent(run);
         const db = document.getElementById("lab-dirty-badge"), sb = document.getElementById("lab-run-status-badge"), pb = document.getElementById("open-pr-modal-btn");
         if (db) { db.className = `ws-badge ${dirty ? "badge-warn" : "badge-ok"}`; db.textContent = dirty ? "Unsaved edit (dirty)" : `Saved v${snap.version} (${snap.contentHash})`; }
         if (sb) { sb.className = `ws-badge ${!current ? "badge-warn" : run.status === "passed" ? "badge-ok" : "badge-err"}`; sb.textContent = !current ? "⚠ Stale — rerun after saving" : run.status === "passed" ? "✓ All checks passed" : `✖ ${run.failedCount} check(s) failing`; }
         if (pb) { const ok = !ws.submittedPr && current && run && run.status !== "error"; pb.disabled = !ok; pb.classList.toggle("ws-pr-unlocked", ok); }
+        const diagBox = document.getElementById("lab-diag-box");
+        if (diagBox) {
+          diagBox.innerHTML = `<div class="lab-explorer-label" style="margin-bottom:4px;">LIVE DIAGNOSTICS (${diags.length})</div>` +
+            (diags.length === 0 ? `<div style="font-size:11px;color:#7cf0b4;">✓ No structural defects detected in pagination.ts</div>` : diags.map((d) => `<button type="button" class="lab-diag-item is-${d.severity}" data-jump-line="${d.line}"><span class="mono">L${d.line}:</span> ${escHtml(d.message)}</button>`).join(""));
+          diagBox.querySelectorAll("[data-jump-line]").forEach((btn) => btn.addEventListener("click", () => jumpToEditorLine(Number(btn.dataset.jumpLine))));
+        }
+        const guideList = document.getElementById("lab-guide-list");
+        if (guideList) {
+          const fl = (simulatePaginationProbe(editor.value, 2.9, 10).flags) || {};
+          guideList.innerHTML = `
+            <li class="${fl.hasFloor ? "is-done" : ""}"><span>${fl.hasFloor ? "✓" : "1."}</span><span>Floor fractional pages first (<code>Math.floor</code>)</span></li>
+            <li class="${fl.hasClamp ? "is-done" : ""}"><span>${fl.hasClamp ? "✓" : "2."}</span><span>Clamp lower bound to <code>&gt;= 1</code></span></li>
+            <li class="${fl.offsetUsesMinusOne ? "is-done" : ""}"><span>${fl.offsetUsesMinusOne ? "✓" : "3."}</span><span>Shift 1-based offset <code>(safePage - 1) * pageSize</code></span></li>`;
+        }
         updateProbeSlot();
       });
       editor.addEventListener("keydown", async (e) => {
@@ -284,7 +414,7 @@
           editor.value = `${editor.value.slice(0, s)}  ${editor.value.slice(end)}`;
           editor.selectionStart = editor.selectionEnd = s + 2;
           editor.dispatchEvent(new Event("input"));
-        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); await saveCurrentSnapshot(); renderWorkspace(); }
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); await saveCurrentSnapshot(); setToast("Snapshot saved cleanly."); renderWorkspace(); }
         else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r") { e.preventDefault(); handleRunChecks(); }
       });
     }
@@ -295,7 +425,56 @@
       setToast("Editor buffer restored to BUG-101 starter code.");
       persistState(); renderWorkspace();
     });
+    const fltInput = document.getElementById("lab-file-filter");
+    if (fltInput) fltInput.addEventListener("input", () => { ws.fileFilter = fltInput.value; renderWorkspace(); });
+    const scenarioJump = document.getElementById("lab-scenario-jump");
+    if (scenarioJump) scenarioJump.addEventListener("change", () => {
+      const id = scenarioJump.value;
+      if (id === "BUG-101") return;
+      const btn = root.querySelector(`[data-select-ticket="${id}"]`);
+      const t = ws.tickets.find((x) => x.id === id);
+      if (btn) btn.click();
+      else if (t) {
+        window.openDevSimModal(`<span class="ws-badge badge-orange">${escHtml(t.priority)} • ${escHtml(t.service)} • ${t.storyPoints} pts</span><h3 id="work-modal-title" style="margin:10px 0 8px;">${escHtml(t.id)}: ${escHtml(t.title)}</h3><p style="font-size:14px;color:#4f4640;">${escHtml(t.description || "")}</p>`);
+      }
+      scenarioJump.value = "BUG-101";
+    });
     root.querySelectorAll("[data-lab-output]").forEach((b) => b.addEventListener("click", () => { ws.labOutputTab = b.dataset.labOutput; renderWorkspace(); }));
+    root.querySelectorAll("[data-jump-console]").forEach((b) => b.addEventListener("click", () => { ws.labOutputTab = b.dataset.jumpConsole; renderWorkspace(); }));
+    root.querySelectorAll("[data-open-file]").forEach((b) => b.addEventListener("click", () => openFileTab(b.dataset.openFile)));
+    root.querySelectorAll("[data-close-tab]").forEach((b) => b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const rm = b.dataset.closeTab;
+      ws.openTabs = (ws.openTabs || []).filter((x) => x !== rm);
+      if (ws.activeFile === rm) ws.activeFile = ws.openTabs[0] || "src/services/pagination.ts";
+      renderWorkspace();
+    }));
+    root.querySelectorAll("[data-editor-font]").forEach((b) => b.addEventListener("click", () => {
+      ws.editorFontSize = Math.max(11, Math.min(17, (ws.editorFontSize || 13) + Number(b.dataset.editorFont)));
+      renderWorkspace();
+    }));
+    const wrapBtn = document.getElementById("lab-wrap-btn");
+    if (wrapBtn) wrapBtn.addEventListener("click", () => { ws.editorWordWrap = !ws.editorWordWrap; renderWorkspace(); });
+    const expandBtn = document.getElementById("lab-expand-console-btn");
+    if (expandBtn) expandBtn.addEventListener("click", () => { ws.labConsoleExpanded = !ws.labConsoleExpanded; renderWorkspace(); });
+    root.querySelectorAll("[data-log-filter]").forEach((b) => b.addEventListener("click", () => { ws.labLogFilter = b.dataset.logFilter; renderWorkspace(); }));
+    root.querySelectorAll("[data-jump-line]").forEach((b) => b.addEventListener("click", () => jumpToEditorLine(Number(b.dataset.jumpLine))));
+    const addCaseForm = document.getElementById("lab-add-case-form");
+    if (addCaseForm) addCaseForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pv = Number(document.getElementById("custom-case-page").value);
+      const sv = Number(document.getElementById("custom-case-size").value || 10);
+      if (!Number.isFinite(pv) || !Number.isFinite(sv) || sv <= 0) return;
+      ws.customProbeCases = Array.isArray(ws.customProbeCases) ? ws.customProbeCases : [];
+      ws.customProbeCases.push({ id: `cust-${Date.now()}`, label: `Custom edge (${pv}, ${sv})`, page: pv, pageSize: sv });
+      persistState(); renderWorkspace();
+    });
+    const termForm = document.getElementById("lab-term-form");
+    if (termForm) termForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("lab-term-input");
+      if (inp) runTerminalCmd(inp.value);
+    });
     const pPageEl = document.getElementById("probe-page-input"), pSizeEl = document.getElementById("probe-size-input");
     if (pPageEl) pPageEl.addEventListener("input", () => { ws.probePage = pPageEl.value; updateProbeSlot(); });
     if (pSizeEl) pSizeEl.addEventListener("input", () => { ws.probeSize = pSizeEl.value; updateProbeSlot(); });
@@ -325,7 +504,7 @@
     if (prBtn) prBtn.addEventListener("click", openSubmitPrModal);
     const viewPrBtn = document.getElementById("view-submitted-pr-btn");
     if (viewPrBtn) viewPrBtn.addEventListener("click", () => { ws.activeTab = "portfolio"; renderWorkspace(); });
-    root.querySelectorAll("[data-lab-file]").forEach((b) => b.addEventListener("click", () => { ws.activeFile = b.dataset.labFile; renderWorkspace(); }));
+    root.querySelectorAll("[data-lab-file]").forEach((b) => b.addEventListener("click", () => openFileTab(b.dataset.labFile)));
     root.querySelectorAll("[data-lab-mode]").forEach((b) => b.addEventListener("click", () => { labViewMode = b.dataset.labMode; renderWorkspace(); }));
     root.querySelectorAll("[data-hint-idx]").forEach((b) => b.addEventListener("click", async () => {
       const idx = Number(b.dataset.hintIdx);
