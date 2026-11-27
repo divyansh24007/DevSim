@@ -302,10 +302,6 @@ const DEVSIM_FAQS = [
     a: "Never executes learner code inside the app runtime or uses eval(). DevSim runs deterministic static structural checks and stores versioned snapshots cleanly on the backend & browser.",
   },
   {
-    q: "What core System Design concepts does DevSim teach?",
-    a: "The interactive System Design Studio covers Latency vs Throughput, Load Balancing & Consistent Hashing, Cache-Aside & Stampede Protection (singleflight), Database Indexing & N+1 elimination (BUG-103), Offset vs Keyset Pagination, CAP Theorem & Read Replicas, Rate Limiting, and Idempotency + Outbox + Dead-Letter Queues (BUG-102), paired with a live Scale Estimator and Readiness rubric scoring.",
-  },
-  {
     q: "Who are DevSim's three primary stakeholders and business models?",
     a: "Students (freemium & paid subscriptions for simulations/portfolios), Universities (annual institutional licensing for virtual labs and cohort insights), and Employers (B2B structured candidate assessments).",
   },
