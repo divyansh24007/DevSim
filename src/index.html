@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Online Presence® — PRSS STUDIO</title>
+
+  <!-- DevSim Typography: Inter (UI) & JetBrains Mono (indices, metadata, badges) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS wired to DevSim RGB design tokens (supports /alpha modifiers) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Inter", "system-ui", "sans-serif"],
+            mono: ["JetBrains Mono", "ui-monospace", "monospace"],
+          },
+          colors: {
+            brand: "rgb(var(--brand-rgb) / <alpha-value>)",
+            "brand-hover": "rgb(var(--brand-hover-rgb) / <alpha-value>)",
+            "brand-ink": "rgb(var(--brand-ink-rgb) / <alpha-value>)",
+            info: "rgb(var(--info-rgb) / <alpha-value>)",
+            danger: "rgb(var(--danger-rgb) / <alpha-value>)",
+            warn: "rgb(var(--warn-rgb) / <alpha-value>)",
+            app: "rgb(var(--bg-app-rgb) / <alpha-value>)",
+            surface: "rgb(var(--surface-rgb) / <alpha-value>)",
+            elevated: "rgb(var(--elevated-rgb) / <alpha-value>)",
+            "light-bg": "var(--bg-light)",
+            "light-subtle": "var(--bg-light-subtle)",
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="min-h-screen bg-light-bg text-[var(--ink-light)] font-sans antialiased selection:bg-brand/25 selection:text-app">
+
+  <!-- ZONE A: DARK OBSIDIAN HERO WITH HEADER & 3D RING SHOWCASE -->
+  <div class="hero-mesh relative overflow-hidden text-white">
+    <header class="mx-auto flex max-w-7xl items-start justify-between px-6 pt-6 sm:px-9" id="top">
+      <a
+        href="#top"
+        class="inline-flex flex-col text-base font-bold leading-[0.96] tracking-[-0.04em] text-white transition-opacity hover:opacity-90"
+        aria-label="Online Presence home"
+      >
+        <span>Online</span>
+        <span>Presence<sup class="ml-0.5 text-[9px] font-semibold text-brand">®</sup></span>
+      </a>
+
+      <button
+        id="menu-toggle"
+        type="button"
+        class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition-all hover:scale-105 hover:border-brand/50 hover:bg-brand hover:text-app"
+        aria-label="Open navigation menu"
+        aria-expanded="false"
+        aria-controls="nav-drawer"
+      >
+        <span class="flex w-3 flex-col gap-[3px]" aria-hidden="true">
+          <span class="block h-[1.5px] w-full rounded-full bg-current"></span>
+          <span class="block h-[1.5px] w-full rounded-full bg-current"></span>
+        </span>
+      </button>
+    </header>
+
+    <section id="showcase" class="flex items-center justify-center px-4 pb-20 pt-8 sm:pb-24" aria-label="Featured projects 3D showcase">
+      <div class="ring-viewport" id="ring-viewport">
+        <div class="ring-stage" id="ring-stage"></div>
+      </div>
+    </section>
+  </div>
+
+  <main>
+    <!-- ZONE B (LIGHT): PROJECT INDEX TABLE WITH FLOATING HOVER PREVIEW -->
+    <section id="projects" class="bg-light-bg px-5 pb-28 pt-12 sm:px-9" aria-label="Project archive">
+      <div class="relative mx-auto max-w-[1360px]" id="projects-wrapper">
+        <div class="projects-grid border-t border-[var(--ink-light)] pb-6 pt-2.5 text-[11px] font-medium text-[var(--ink-light)]" role="row">
+          <div class="col-no font-mono">No.</div>
+          <div class="col-year">
+            <button type="button" id="sort-year-btn" class="table-sort-btn font-mono" aria-label="Sort by year">
+              Year <span class="chevron" id="year-chevron">⌄</span>
+            </button>
+          </div>
+          <div class="col-title">Title</div>
+          <div class="col-client">Client</div>
+          <div class="col-category flex justify-end text-right">
+            <div class="relative">
+              <button
+                type="button"
+                id="category-filter-btn"
+                class="table-sort-btn font-mono"
+                aria-expanded="false"
+                aria-controls="category-dropdown"
+              >
+                <span id="category-btn-label">Category</span> <span class="chevron">⌄</span>
+              </button>
+              <div
+                id="category-dropdown"
+                class="category-dropdown hidden absolute right-0 top-[calc(100%+6px)] z-20 flex min-w-[152px] flex-col rounded-xl border border-[var(--border-light)] bg-white p-1.5 shadow-xl"
+                role="menu"
+              >
+                <button type="button" role="menuitem" data-cat="All">All Categories</button>
+                <button type="button" role="menuitem" data-cat="Company">Company</button>
+                <button type="button" role="menuitem" data-cat="Brand Strategy">Brand Strategy</button>
+                <button type="button" role="menuitem" data-cat="eCommerce">eCommerce</button>
+                <button type="button" role="menuitem" data-cat="Research">Research</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="projects-body"></div>
+
+        <!-- Floating Preview Artwork -->
+        <aside
+          id="row-preview"
+          class="row-preview pointer-events-none overflow-hidden rounded-2xl border border-[var(--border-light)] bg-light-subtle shadow-2xl"
+          aria-live="polite"
+        >
+          <img id="row-preview-img" src="" alt="" class="block h-full w-full object-cover" />
+        </aside>
+      </div>
+    </section>
+
+    <!-- ZONE B (LIGHT SUBTLE): TACTILE CONTACT DESK WITH PAPER FORM, PRSS CARD, MAP & PENCIL -->
+    <section id="contact" class="flex justify-center border-t border-[var(--border-light)] bg-light-subtle/50 px-6 pb-28 pt-24" aria-label="Studio contact and inquiry form">
+      <div class="desk-composition relative w-full max-w-[680px] md:min-h-[500px]">
+        <!-- Textured Paper Inquiry Sheet -->
+        <div class="paper-sheet relative w-full max-w-[392px] rounded-[20px] border border-[var(--border-light)] px-5 pb-5 pt-6 shadow-xl md:ml-[60px]">
+          <div class="mx-auto mb-6 flex w-fit flex-col text-left text-base font-bold leading-[0.96] tracking-[-0.04em] text-[var(--ink-light)]">
+            <span>Online</span>
+            <span>Presence<sup class="ml-0.5 text-[8px] font-semibold text-brand-ink">®</sup></span>
+          </div>
+
+          <form id="inquiry-form" class="flex flex-col gap-3.5" novalidate>
+            <fieldset class="m-0 flex flex-col gap-1.5 border-0 p-0">
+              <legend class="mb-0.5 p-0 font-mono text-[9px] font-semibold uppercase tracking-wider text-[var(--ink-light)]">Type</legend>
+              <label class="inline-flex cursor-pointer items-center gap-2 text-[10px] text-zinc-700">
+                <input type="radio" name="inquiryType" value="Project Inquiry" checked class="h-3 w-3 accent-brand-ink" />
+                <span>Project Inquiry</span>
+              </label>
+              <label class="inline-flex cursor-pointer items-center gap-2 text-[10px] text-zinc-700">
+                <input type="radio" name="inquiryType" value="General Inquiry" class="h-3 w-3 accent-brand-ink" />
+                <span>General Inquiry</span>
+              </label>
+            </fieldset>
+
+            <div class="flex flex-col gap-1">
+              <label for="inp-name" class="font-mono text-[9px] font-semibold uppercase tracking-wider text-[var(--ink-light)]">Name</label>
+              <input id="inp-name" name="name" type="text" placeholder="Jane Smith" autocomplete="name" class="desk-line-input" />
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <label for="inp-phone" class="font-mono text-[9px] font-semibold uppercase tracking-wider text-[var(--ink-light)]">Phone</label>
+              <input id="inp-phone" name="phone" type="tel" placeholder="+49 30 235 28 000" autocomplete="tel" class="desk-line-input" />
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <label for="inp-email" class="font-mono text-[9px] font-semibold uppercase tracking-wider text-[var(--ink-light)]">Email</label>
+              <input id="inp-email" name="email" type="email" placeholder="email@yourname.com" autocomplete="email" class="desk-line-input" />
+            </div>
+
+            <div class="flex flex-col">
+              <label for="inp-message" class="sr-only">Message</label>
+              <textarea
+                id="inp-message"
+                name="message"
+                rows="6"
+                placeholder="Write Something ..."
+                class="min-h-[118px] w-full resize-y rounded-xl border border-[#C4C4C2] bg-white/55 px-3 py-2.5 text-[11px] text-[var(--ink-light)] placeholder:text-zinc-500 focus:border-brand-ink focus:outline-none"
+              ></textarea>
+            </div>
+
+            <label class="inline-flex cursor-pointer items-center gap-2 text-[10px] text-zinc-700">
+              <input id="inp-newsletter" type="checkbox" checked class="h-3 w-3 rounded accent-brand-ink" />
+              <span>Subscribe to Newsletter</span>
+            </label>
+
+            <p id="form-feedback" class="m-0 min-h-[14px] font-mono text-[10px] text-brand-ink" role="status" aria-live="polite"></p>
+
+            <button
+              type="submit"
+              class="h-8 w-full rounded-xl bg-app text-[11px] font-semibold text-white transition-colors hover:bg-brand hover:text-app"
+            >
+              Submit
+            </button>
+          </form>
+        </div>
+
+        <!-- Overlapping Dark Studio Card (DevSim Dark-Card Contrast Pattern) -->
+        <div
+          class="studio-card z-[3] flex h-[146px] w-full max-w-[392px] flex-col justify-between rounded-2xl border border-white/15 bg-app px-4 pb-3 pt-3.5 text-white shadow-2xl md:w-[234px]"
+          aria-label="PRSS Studio business card"
+        >
+          <div class="flex flex-col gap-1 font-mono text-[8.5px] leading-[1.3]">
+            <div class="grid grid-cols-[60px_1fr]">
+              <span class="text-slate-400">Phone:</span>
+              <a href="tel:+493023528000" class="text-slate-200 no-underline hover:text-brand">+49 30 235 28 000</a>
+            </div>
+            <div class="grid grid-cols-[60px_1fr]">
+              <span class="text-slate-400">Email:</span>
+              <a href="mailto:inquiry@prss.studio" class="text-brand no-underline hover:underline">inquiry@prss.studio</a>
+            </div>
+            <div class="grid grid-cols-[60px_1fr]">
+              <span class="text-slate-400">Website:</span>
+              <a href="https://prss.studio" target="_blank" rel="noopener noreferrer" class="text-slate-200 no-underline hover:text-brand">https://prss.studio</a>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-[21px] font-extrabold leading-none tracking-[-0.04em] text-white">PRSS STUDIO</div>
+            <div class="mt-1 font-mono text-[7px] tracking-tight text-slate-400">25, Rosengarten Street, 10119 Berlin</div>
+          </div>
+        </div>
+
+        <!-- Overlapping Berlin Street Map Card -->
+        <div
+          class="map-card relative md:absolute z-[4] h-[138px] w-full max-w-[392px] overflow-hidden rounded-2xl border border-[var(--border-light)] bg-[#eef5f9] shadow-2xl md:w-[220px]"
+          aria-label="Berlin studio location map"
+        >
+          <a
+            href="https://maps.google.com/?q=Berlin+Mitte"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="absolute left-2 top-2 z-[2] inline-flex items-center gap-1 rounded-md border border-black/10 bg-white px-2 py-0.5 font-mono text-[7.5px] font-medium text-brand-ink no-underline shadow-sm hover:bg-brand hover:text-app"
+          >
+            Open in Maps
+            <svg class="h-2 w-2" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+              <path d="M4.5 2.5H2.5V9.5H9.5V7.5" />
+              <path d="M6.5 2.5H9.5V5.5" />
+              <path d="M9.5 2.5L5.25 6.75" />
+            </svg>
+          </a>
+          <div id="map-svg-host" class="h-full w-full"></div>
+          <div class="absolute bottom-3 left-2 h-6 w-6 rounded border-[1.5px] border-white bg-gradient-to-br from-[#4b5d4e] via-[#2f3b32] to-[#637364] shadow" aria-hidden="true"></div>
+          <div class="absolute bottom-3.5 right-2 grid h-5 w-5 place-items-center rounded-full bg-white text-[11px] text-zinc-700 shadow" aria-hidden="true">⌖</div>
+          <div class="absolute inset-x-0 bottom-0 bg-white/80 px-1.5 py-[1px] text-right font-mono text-[6px] text-zinc-600">Map data ©2025 Berlin</div>
+        </div>
+
+        <!-- Realistic Yellow #2 Pencil -->
+        <div class="pencil-wrap hidden md:block" id="pencil-host" aria-hidden="true"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- DevSim-Aligned Dark Slide-Over Navigation Drawer -->
+  <div id="nav-backdrop" class="fixed inset-0 z-50 hidden justify-end bg-app/75 backdrop-blur-sm">
+    <aside
+      id="nav-drawer"
+      class="flex h-full w-[340px] max-w-[90vw] flex-col justify-between border-l border-white/15 bg-surface p-7 text-white shadow-2xl"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Site navigation"
+    >
+      <div class="flex items-start justify-between border-b border-white/10 pb-5">
+        <span class="inline-flex flex-col text-base font-bold leading-[0.96] tracking-[-0.04em] text-white">
+          <span>Online</span>
+          <span>Presence<sup class="ml-0.5 text-[9px] text-brand">®</sup></span>
+        </span>
+        <button
+          id="menu-close"
+          type="button"
+          class="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-elevated text-lg text-slate-300 transition-colors hover:text-white"
+          aria-label="Close navigation menu"
+        >
+          ×
+        </button>
+      </div>
+
+      <nav class="flex flex-col gap-5">
+        <a href="#showcase" data-close-drawer class="group flex items-baseline gap-3 text-2xl font-semibold tracking-tight text-white no-underline hover:text-brand">
+          <span class="font-mono text-xs text-brand">01</span> Showcase
+        </a>
+        <a href="#projects" data-close-drawer class="group flex items-baseline gap-3 text-2xl font-semibold tracking-tight text-white no-underline hover:text-brand">
+          <span class="font-mono text-xs text-brand">02</span> Index (9)
+        </a>
+        <a href="#contact" data-close-drawer class="group flex items-baseline gap-3 text-2xl font-semibold tracking-tight text-white no-underline hover:text-brand">
+          <span class="font-mono text-xs text-brand">03</span> PRSS Studio
+        </a>
+      </nav>
+
+      <div class="space-y-1 border-t border-white/10 pt-5 font-mono text-xs text-slate-400">
+        <p class="font-semibold text-white">PRSS STUDIO</p>
+        <p class="text-brand">inquiry@prss.studio</p>
+        <p>+49 30 235 28 000</p>
+      </div>
+    </aside>
+  </div>
+
+  <!-- DevSim-Aligned Dark Project Detail Modal -->
+  <div id="project-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-app/75 p-6 backdrop-blur-sm">
+    <div
+      class="relative w-full max-w-[560px] rounded-2xl border border-white/15 bg-surface p-6 text-white shadow-2xl"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+    >
+      <button
+        id="modal-close"
+        type="button"
+        class="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-elevated text-lg text-slate-300 transition-colors hover:text-white"
+        aria-label="Close project details"
+      >
+        ×
+      </button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <script src="/data.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

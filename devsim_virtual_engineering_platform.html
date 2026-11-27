@@ -1,0 +1,3314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevSim — Virtual Software Internship Platform</title>
+
+  <!-- Typography: Inter (UI) and JetBrains Mono (code, ticket IDs, metrics, badges) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS wired to our :root design tokens -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ["Inter", "system-ui", "sans-serif"],
+            mono: ["JetBrains Mono", "ui-monospace", "monospace"],
+          },
+          colors: {
+            brand: "var(--brand)",
+            "brand-hover": "var(--brand-hover)",
+            info: "var(--info)",
+            danger: "var(--danger)",
+            warn: "var(--warn)",
+            app: "var(--bg-app)",
+            surface: "var(--surface)",
+            elevated: "var(--surface-elevated)",
+            "light-bg": "var(--bg-light)",
+            "light-subtle": "var(--bg-light-subtle)",
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* =========================================================================
+       DESIGN TOKENS — Single source of truth for Marketing & App visual zones
+       ========================================================================= */
+    :root {
+      /* Semantic Accents */
+      --brand: #01BD7C;
+      --brand-hover: #01A36B;
+      --info: #38BDF8;
+      --danger: #F87171;
+      --warn: #FBBF24;
+
+      /* Dark App Zone (Linear / Vercel dark-navy hierarchy) */
+      --bg-app: #0B1220;
+      --surface: #111A2E;
+      --surface-elevated: #162138;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --ink-dark: #F8FAFC;
+      --ink-dark-muted: #94A3B8;
+
+      /* Light Marketing Zone (Kelo-inspired clean whitespace) */
+      --bg-light: #FFFFFF;
+      --bg-light-subtle: #F5F5F4;
+      --border-light: #E4E4E7;
+      --ink-light: #111827;
+      --ink-light-muted: #52525B;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: var(--bg-app);
+      color: var(--ink-dark);
+      font-family: "Inter", system-ui, sans-serif;
+    }
+
+    /* Consistent keyboard focus ring across light and dark surfaces */
+    :focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    .border-hairline {
+      border-color: var(--border);
+    }
+
+    .border-hairline-strong {
+      border-color: var(--border-strong);
+    }
+
+    /* Subtle CSS-only animated emerald/navy mesh for the marketing hero */
+    .hero-mesh {
+      background-color: var(--bg-app);
+      background-image:
+        radial-gradient(at 20% 18%, rgba(1, 189, 124, 0.22) 0px, transparent 50%),
+        radial-gradient(at 82% 16%, rgba(56, 189, 248, 0.16) 0px, transparent 48%),
+        radial-gradient(at 50% 88%, rgba(1, 189, 124, 0.10) 0px, transparent 52%);
+      background-size: 135% 135%;
+      animation: meshDrift 16s ease-in-out infinite alternate;
+    }
+
+    @keyframes meshDrift {
+      0% { background-position: 0% 25%; }
+      100% { background-position: 100% 75%; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hero-mesh { animation: none; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
+
+    /* Subtle scrollbars for IDE panes, drawers, and chat */
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 9999px;
+    }
+
+    /* Code editor font metrics kept identical between gutter and textarea */
+    .editor-metrics {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 13px;
+      line-height: 22px;
+      tab-size: 2;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-brand/25 selection:text-white">
+
+  <!-- =======================================================================
+       ZONE A NAVBAR: FLOATING GLASS PILL (Shown only on Marketing Home)
+       ======================================================================= -->
+  <div id="marketing-navbar" class="fixed top-5 left-1/2 z-40 w-[92%] max-w-5xl -translate-x-1/2">
+    <nav
+      aria-label="Marketing navigation"
+      class="flex items-center justify-between rounded-full border border-white/10 bg-[#0B1220]/75 px-3 py-2 shadow-2xl backdrop-blur-xl"
+    >
+      <!-- Brand -->
+      <button
+        type="button"
+        onclick="navigate('home')"
+        class="flex items-center gap-2.5 rounded-full pl-2 pr-3 py-1 text-left transition-opacity hover:opacity-90"
+      >
+        <span class="flex h-7 w-7 items-center justify-center rounded-lg border border-brand/30 bg-brand/15 text-brand">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 17 10 11 4 5"></polyline>
+            <line x1="12" y1="19" x2="20" y2="19"></line>
+          </svg>
+        </span>
+        <span class="text-sm font-semibold tracking-tight text-white">DevSim</span>
+      </button>
+
+      <!-- Section Anchor Links -->
+      <div class="hidden md:flex items-center gap-7 text-xs font-medium text-slate-300">
+        <a href="#features" class="transition-colors hover:text-white">Features</a>
+        <a href="#how-it-works" class="transition-colors hover:text-white">How it Works</a>
+        <a href="#stack" class="transition-colors hover:text-white">Stack</a>
+        <a href="#faq" class="transition-colors hover:text-white">FAQ</a>
+      </div>
+
+      <!-- Right Action Pills -->
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          onclick="navigate('sprint')"
+          class="rounded-full px-3.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-white"
+        >
+          Sprint Board
+        </button>
+        <button
+          type="button"
+          onclick="navigate('lab')"
+          class="rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-app transition-colors hover:bg-brand-hover"
+        >
+          Enter Lab
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- =======================================================================
+       ZONE B NAVBAR: REFINED STICKY APP SHELL (Shown on all 6 App pages)
+       ======================================================================= -->
+  <header id="app-navbar" class="sticky top-0 z-40 hidden h-14 border-b border-hairline bg-app/90 backdrop-blur-xl">
+    <div class="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+      <!-- Left: Brand + Horizontal Workspace Tabs -->
+      <div class="flex items-center gap-5 min-w-0">
+        <button
+          type="button"
+          onclick="navigate('home')"
+          class="flex shrink-0 items-center gap-2 rounded-lg py-1 pr-2 text-left transition-opacity hover:opacity-90"
+          title="Return to DevSim Home"
+        >
+          <span class="flex h-7 w-7 items-center justify-center rounded-lg border border-brand/30 bg-brand/15 text-brand">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="4 17 10 11 4 5"></polyline>
+              <line x1="12" y1="19" x2="20" y2="19"></line>
+            </svg>
+          </span>
+          <span class="text-sm font-semibold tracking-tight text-white">DevSim</span>
+        </button>
+
+        <div class="hidden h-4 w-px bg-white/10 sm:block" aria-hidden="true"></div>
+
+        <nav aria-label="Workspace navigation" class="thin-scroll flex items-center gap-1 overflow-x-auto py-1">
+          <button type="button" data-route="sprint" onclick="navigate('sprint')" class="app-tab shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors">Sprint Board</button>
+          <button type="button" data-route="lab" onclick="navigate('lab')" class="app-tab shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors">Simulation Lab</button>
+          <button type="button" data-route="portfolio" onclick="navigate('portfolio')" class="app-tab shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors">Portfolio</button>
+          <button type="button" data-route="mentors" onclick="navigate('mentors')" class="app-tab shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors">Mentors</button>
+          <button type="button" data-route="community" onclick="navigate('community')" class="app-tab shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors">Community</button>
+          <button type="button" data-route="faculty" onclick="navigate('faculty')" class="app-tab shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors">Faculty</button>
+        </nav>
+      </div>
+
+      <!-- Right: Sprint Pill, Demo Chip, Learner Avatar -->
+      <div class="hidden lg:flex shrink-0 items-center gap-2.5">
+        <span class="inline-flex items-center gap-1.5 rounded-full border border-brand/25 bg-brand/10 px-2.5 py-1 font-mono text-[11px] font-medium text-brand">
+          <span class="h-1.5 w-1.5 rounded-full bg-brand"></span>
+          Sprint 14
+        </span>
+        <span class="rounded-full border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] text-slate-400">
+          Demo data
+        </span>
+        <div class="flex items-center gap-2 rounded-full border border-hairline bg-surface py-1 pl-1.5 pr-3">
+          <span class="flex h-6 w-6 items-center justify-center rounded-full bg-elevated font-mono text-[10px] font-semibold text-white">
+            AS
+          </span>
+          <span class="text-xs font-medium text-slate-200">Aarav Sharma</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- =======================================================================
+       PAGE MOUNT CONTAINERS (One clean container per route)
+       ======================================================================= -->
+  <main id="view-home" class="page-view"></main>
+  <main id="view-sprint" class="page-view hidden"></main>
+  <main id="view-lab" class="page-view hidden"></main>
+  <main id="view-portfolio" class="page-view hidden"></main>
+  <main id="view-mentors" class="page-view hidden"></main>
+  <main id="view-community" class="page-view hidden"></main>
+  <main id="view-faculty" class="page-view hidden"></main>
+
+  <!-- =======================================================================
+       SPRINT BOARD SLIDE-OVER INSPECTOR DRAWER
+       ======================================================================= -->
+  <div
+    id="ticket-drawer-backdrop"
+    class="fixed inset-0 z-50 hidden justify-end bg-app/70 backdrop-blur-sm"
+    role="presentation"
+    onclick="closeTicketDrawer()"
+  >
+    <aside
+      id="ticket-drawer-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drawer-ticket-title"
+      class="thin-scroll flex h-full w-full max-w-md flex-col overflow-y-auto border-l border-hairline-strong bg-surface p-6 shadow-2xl"
+      onclick="event.stopPropagation()"
+    >
+      <!-- Populated dynamically by openTicketDrawer() -->
+    </aside>
+  </div>
+
+  <!-- =======================================================================
+       SHARED ACCESSIBLE MODAL ROOT (Used for Create PR, Book Mentor, New Post)
+       ======================================================================= -->
+  <div
+    id="modal-backdrop"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-app/75 p-4 backdrop-blur-sm"
+    role="presentation"
+    onclick="closeModal()"
+  >
+    <div
+      id="modal-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+      class="w-full max-w-lg rounded-2xl border border-hairline-strong bg-surface p-6 shadow-2xl"
+      onclick="event.stopPropagation()"
+    >
+      <!-- Populated dynamically by openModal() -->
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       NON-BLOCKING TOAST NOTIFICATION (Replaces alert() cleanly)
+       ======================================================================= -->
+  <div
+    id="toast-banner"
+    role="status"
+    aria-live="polite"
+    class="fixed bottom-5 right-5 z-50 hidden max-w-sm items-center gap-2.5 rounded-xl border border-brand/35 bg-elevated px-4 py-3 text-xs font-medium text-white shadow-2xl"
+  >
+    <span id="toast-dot" class="h-2 w-2 shrink-0 rounded-full bg-brand"></span>
+    <span id="toast-text"></span>
+  </div>
+
+  <!-- =======================================================================
+       PLAIN VANILLA JAVASCRIPT — ORGANIZED INTO 5 CLEARLY LABELED BLOCKS
+       ======================================================================= -->
+  <script>
+    /* =========================================================================
+       BLOCK 1: MOCK_DATA (Single Source of Truth — swap for FastAPI later)
+       Every workspace record carries isDemoData: true. Zero Math.random().
+       ========================================================================= */
+
+    // Seeded starter code for TICKET-842 (deliberately buggy for learners to fix)
+    const INITIAL_ORDERS_CODE = `// src/orders.js — Orders pagination helper for /api/orders
+function paginateOrders(orders, page, pageSize) {
+  // BUG: Uses 1-indexed page directly as 0-indexed multiplier
+  // and does not clamp invalid page numbers (< 1).
+  const offset = page * pageSize;
+  return orders.slice(offset, offset + pageSize);
+}`;
+
+    // Read-only test suite file displayed in the Lab explorer
+    const ORDERS_TEST_CODE = `// tests/orders.test.js — Deterministic test cases (read-only)
+// Sample dataset: ["ORD-101", "ORD-102", "ORD-103", "ORD-104", "ORD-105", "ORD-106"]
+
+test("1. Page 1 returns first two orders (indices 0..1)", () => {
+  expect(paginateOrders(sample, 1, 2)).toEqual(["ORD-101", "ORD-102"]);
+});
+
+test("2. Page 2 returns next disjoint slice (indices 2..3)", () => {
+  expect(paginateOrders(sample, 2, 2)).toEqual(["ORD-103", "ORD-104"]);
+});
+
+test("3. Page 0 clamps safely to Page 1", () => {
+  expect(paginateOrders(sample, 0, 2)).toEqual(["ORD-101", "ORD-102"]);
+});
+
+test("4. Negative page (-1) clamps safely to Page 1", () => {
+  expect(paginateOrders(sample, -1, 2)).toEqual(["ORD-101", "ORD-102"]);
+});`;
+
+    const LAB_README_TEXT = `# TICKET-842: Orders Pagination Off-by-One
+
+## Symptom
+Support reported that /api/orders?page=1 skips the first two orders,
+and invalid page parameters return empty or inverted slices.
+
+## Requirements
+1. Page 1 starts at array index 0.
+2. Page 2 starts at array index pageSize.
+3. Any page < 1 clamps safely to page 1 before computing offset.
+
+## Shortcuts
+- Ctrl + R : Run simulated tests
+- Ctrl + S : Save current buffer`;
+
+    const MOCK_DATA = {
+      sprintNumber: 14,
+      learner: {
+        id: "learner-01",
+        name: "Aarav Sharma",
+        initials: "AS",
+        cohort: "CS-2026-Batch-A",
+        track: "Backend Systems",
+        isDemoData: true,
+      },
+      // 7 AI organization roles used across standups, code review, and mentoring
+      aiOrgRoles: [
+        "Engineering Manager",
+        "Tech Lead",
+        "Staff Architect",
+        "QA Engineer",
+        "Security Reviewer",
+        "Product Manager",
+        "DevOps SRE",
+      ],
+      // 4 Seeded Sprint Tickets (total test cases = 4 + 3 + 5 + 3 = 15)
+      tickets: [
+        {
+          id: "TICKET-842",
+          sprintNumber: 14,
+          title: "Fix off-by-one pagination offset in /api/orders",
+          service: "orders-api",
+          status: "in_investigation",
+          priority: "P0",
+          storyPoints: 5,
+          diagnosis:
+            "paginateOrders() multiplies 1-indexed page directly by pageSize instead of (page - 1) * pageSize, and does not clamp page values below 1.",
+          acceptanceCriteria: [
+            "Page 1 starts at index 0 and returns exactly pageSize rows",
+            "Page 2 returns the next disjoint slice with no skipped orders",
+            "Invalid page numbers (< 1) clamp safely to page 1",
+          ],
+          failingTestCount: 3, // Synced dynamically by runSimulatedTests() on init
+          totalTestCount: 4,
+          isDemoData: true,
+        },
+        {
+          id: "TICKET-839",
+          sprintNumber: 14,
+          title: "Add idempotency key check on retryable webhook handler",
+          service: "billing-worker",
+          status: "ready",
+          priority: "P1",
+          storyPoints: 3,
+          diagnosis:
+            "Duplicate payment gateway retries insert repeated ledger rows because event_id uniqueness is not verified before commit.",
+          acceptanceCriteria: [
+            "Repeated event_id returns HTTP 200 without side effects",
+            "Duplicate delivery increments telemetry counter",
+          ],
+          failingTestCount: 1,
+          totalTestCount: 3,
+          isDemoData: true,
+        },
+        {
+          id: "TICKET-835",
+          sprintNumber: 14,
+          title: "Validate JWT audience claim in gateway middleware",
+          service: "auth-gateway",
+          status: "code_review",
+          priority: "P1",
+          storyPoints: 3,
+          diagnosis:
+            "verifyToken() checks expiry and issuer but omits validating the expected audience (aud) claim against service config.",
+          acceptanceCriteria: [
+            "Reject tokens whose aud does not match devsim-api",
+            "Cover missing and mismatched aud in unit tests",
+          ],
+          failingTestCount: 0,
+          totalTestCount: 5,
+          isDemoData: true,
+        },
+        {
+          id: "TICKET-828",
+          sprintNumber: 14,
+          title: "Normalize CSV export headers for cohort reports",
+          service: "analytics-exporter",
+          status: "shipped",
+          priority: "P2",
+          storyPoints: 2,
+          diagnosis:
+            "Raw camelCase keys broke faculty spreadsheet imports expecting canonical snake_case column headers.",
+          acceptanceCriteria: [
+            "Map all exported CSV headers to snake_case via formatter",
+            "Keep database query aliases decoupled from CSV output",
+          ],
+          failingTestCount: 0,
+          totalTestCount: 3,
+          isDemoData: true,
+        },
+      ],
+      standups: [
+        {
+          id: "su-1",
+          author: "Riya",
+          role: "AI Tech Lead",
+          time: "09:15 UTC",
+          text: "Keep TICKET-842 top priority today. Support confirmed Page 1 is returning Page 2 records in staging.",
+          isDemoData: true,
+        },
+        {
+          id: "su-2",
+          author: "Karan",
+          role: "AI QA Engineer",
+          time: "09:24 UTC",
+          text: "Added 4 deterministic boundary tests in tests/orders.test.js covering page 1, page 2, 0, and -1.",
+          isDemoData: true,
+        },
+      ],
+      telemetry: [
+        { service: "orders-api", status: "degraded", latencyMs: 184, errorRate: "2.4%", isDemoData: true },
+        { service: "auth-gateway", status: "healthy", latencyMs: 42, errorRate: "0.1%", isDemoData: true },
+        { service: "billing-worker", status: "healthy", latencyMs: 95, errorRate: "0.2%", isDemoData: true },
+      ],
+      // 8 Competencies with exact weights summing to 1.00
+      readiness: {
+        completedTickets: 6,
+        competencies: [
+          { key: "problemSolving", label: "Problem Solving", score: 84, weight: 0.20, delta: "+4" },
+          { key: "debugging", label: "Debugging", score: 86, weight: 0.20, delta: "+5" },
+          { key: "codeQuality", label: "Code Quality", score: 80, weight: 0.15, delta: "+2" },
+          { key: "testing", label: "Testing", score: 78, weight: 0.15, delta: "+3" },
+          { key: "systemDesign", label: "System Design", score: 72, weight: 0.10, delta: "+1" },
+          { key: "gitWorkflow", label: "Git Workflow", score: 85, weight: 0.10, delta: "+3" },
+          { key: "security", label: "Security", score: 74, weight: 0.05, delta: "0" },
+          { key: "aiFluency", label: "AI Fluency", score: 82, weight: 0.05, delta: "+4" },
+        ],
+        verifiedPrs: [
+          {
+            id: "PR-412",
+            ticketId: "TICKET-828",
+            title: "fix(exporter): normalize snake_case CSV headers",
+            mergedAt: "Nov 18, 2026",
+            testsPassed: 3,
+            testsTotal: 3,
+            diff: [
+              "  function formatHeaders(row) {",
+              "-   return Object.keys(row);",
+              "+   return Object.keys(row).map(toSnakeCase);",
+              "  }",
+            ],
+            vivaQuestion:
+              "Why transform headers in a dedicated formatter function instead of renaming SQL query column aliases directly?",
+            vivaRubric: [
+              "Keeps export transport formatting decoupled from database queries",
+              "Allows fast isolated unit tests without spinning up PostgreSQL",
+              "Prevents accidental breaking changes for JSON API consumers",
+            ],
+            isDemoData: true,
+          },
+        ],
+        isDemoData: true,
+      },
+      mentors: [
+        {
+          id: "m-ai-arch",
+          name: "Dr. Veda",
+          role: "Staff Architecture Specialist",
+          org: "DevSim Virtual Org",
+          kind: "ai",
+          rating: 4.9,
+          specialties: ["systemDesign", "security"],
+          bio: "Guides learners through API contracts, idempotency, and scaling bottlenecks using Socratic prompts.",
+          slots: ["Instant 24/7", "Async Architecture Audit"],
+          isDemoData: true,
+        },
+        {
+          id: "m-human-1",
+          name: "Siddharth Verma",
+          role: "Senior Backend Engineer",
+          org: "Razorpay Alumni",
+          kind: "human",
+          rating: 4.8,
+          specialties: ["systemDesign", "debugging", "testing"],
+          bio: "8 years building high-throughput payment services. Reviews final-year architectures and PR clarity.",
+          slots: ["Thu 18:00 IST", "Sat 11:00 IST", "Sun 16:00 IST"],
+          isDemoData: true,
+        },
+        {
+          id: "m-human-2",
+          name: "Ananya Iyer",
+          role: "Application Security Lead",
+          org: "Atlassian Alumni",
+          kind: "human",
+          rating: 4.9,
+          specialties: ["security", "codeQuality", "gitWorkflow"],
+          bio: "Focuses on JWT validation, threat modeling, and clean commit hygiene for early-career engineers.",
+          slots: ["Fri 19:30 IST", "Sat 15:00 IST"],
+          isDemoData: true,
+        },
+        {
+          id: "m-ai-qa",
+          name: "Karan QA Coach",
+          role: "Automated Testing Mentor",
+          org: "DevSim Virtual Org",
+          kind: "ai",
+          rating: 4.8,
+          specialties: ["testing", "debugging"],
+          bio: "Helps you design boundary-value test suites and trace off-by-one regressions systematically.",
+          slots: ["Instant 24/7", "Test Coverage Review"],
+          isDemoData: true,
+        },
+      ],
+      bookings: [
+        {
+          id: "bk-101",
+          mentorId: "m-human-1",
+          mentorName: "Siddharth Verma",
+          mentorKind: "human",
+          slot: "Thu 18:00 IST",
+          goalNote: "Review idempotency key storage trade-offs for TICKET-839.",
+          status: "upcoming",
+          isDemoData: true,
+        },
+      ],
+      communityPosts: [
+        {
+          id: "post-1",
+          track: "Backend",
+          title: "Should page = 0 return HTTP 400 or clamp to Page 1 in TICKET-842?",
+          body: "In real APIs I have seen both approaches. Curious how others interpreted Acceptance Criterion #3.",
+          author: "Meera Nair",
+          timestamp: "2h ago",
+          replies: [
+            {
+              id: "rep-1",
+              author: "Aarav Sharma",
+              role: "Student",
+              body: "Criterion #3 explicitly asks to clamp invalid pages (< 1) to page 1, so Math.max(1, page) matches the contract cleanly.",
+              timestamp: "1h ago",
+              isDemoData: true,
+            },
+          ],
+          isDemoData: true,
+        },
+        {
+          id: "post-2",
+          track: "Testing",
+          title: "Tip: Always check why a test passes accidentally before celebrating",
+          body: "In orders.js, page = 0 passed on the buggy code only because 0 * pageSize === 0. Writing a negative page test caught the real bug.",
+          author: "Kabir Patel",
+          timestamp: "5h ago",
+          replies: [],
+          isDemoData: true,
+        },
+        {
+          id: "post-3",
+          track: "Systems",
+          title: "Idempotency keys in TICKET-839: Redis TTL vs PostgreSQL unique constraint?",
+          body: "For financial webhooks, would you rely on a Redis cache or a unique constraint on the ledger table itself?",
+          author: "Rohan Verma",
+          timestamp: "1d ago",
+          replies: [
+            {
+              id: "rep-2",
+              author: "Dr. Veda",
+              role: "AI Staff Architect",
+              body: "Think about failure modes: what happens if Redis evicts a key right before a delayed retry arrives 6 hours later?",
+              timestamp: "21h ago",
+              isDemoData: true,
+            },
+          ],
+          isDemoData: true,
+        },
+      ],
+      facultyCohort: [
+        {
+          id: "stu-1",
+          name: "Aarav Sharma",
+          rollNo: "CS2026014",
+          tickets: 6,
+          readiness: 81, // Synced dynamically to learner's live score
+          weakestKey: "systemDesign",
+          weakestLabel: "System Design",
+          lastActive: "Today, 09:40",
+          isDemoData: true,
+        },
+        {
+          id: "stu-2",
+          name: "Meera Nair",
+          rollNo: "CS2026029",
+          tickets: 8,
+          readiness: 87,
+          weakestKey: "security",
+          weakestLabel: "Security",
+          lastActive: "Today, 11:15",
+          isDemoData: true,
+        },
+        {
+          id: "stu-3",
+          name: "Kabir Patel",
+          rollNo: "CS2026041",
+          tickets: 4,
+          readiness: 71,
+          weakestKey: "testing",
+          weakestLabel: "Testing",
+          lastActive: "Yesterday",
+          isDemoData: true,
+        },
+        {
+          id: "stu-4",
+          name: "Diya Menon",
+          rollNo: "CS2026052",
+          tickets: 5,
+          readiness: 76,
+          weakestKey: "systemDesign",
+          weakestLabel: "System Design",
+          lastActive: "Today, 08:20",
+          isDemoData: true,
+        },
+        {
+          id: "stu-5",
+          name: "Rohan Verma",
+          rollNo: "CS2026067",
+          tickets: 7,
+          readiness: 83,
+          weakestKey: "systemDesign",
+          weakestLabel: "System Design",
+          lastActive: "2 days ago",
+          isDemoData: true,
+        },
+      ],
+      marketing: {
+        howItWorks: [
+          {
+            num: "01",
+            label: "Dispatch",
+            badge: "PHASE 01 • SPRINT TRIAGE",
+            title: "Pick up a real engineering ticket from Sprint 14.",
+            body: "No blank-screen puzzles. Every learner starts on a realistic Kanban board with service ownership, priority levels, and explicit acceptance criteria.",
+            route: "sprint",
+            cta: "Inspect Sprint Board",
+            mockupHeader: "SPRINT 14 • TICKET-842",
+            mockupRows: [
+              { k: "Priority", v: "P0 — Critical Incident", tone: "danger" },
+              { k: "Service", v: "orders-api", tone: "neutral" },
+              { k: "Criteria", v: "Clamp page < 1 & fix 1-index offset", tone: "brand" },
+            ],
+          },
+          {
+            num: "02",
+            label: "Triage",
+            badge: "PHASE 02 • ROOT-CAUSE ANALYSIS",
+            title: "Inspect failing tests and diagnose with a Socratic mentor.",
+            body: "Run the deterministic test suite to reproduce the failure, inspect trace messages, and discuss edge cases with an AI mentor that asks questions instead of dumping answers.",
+            route: "lab",
+            cta: "Launch Simulation Lab",
+            mockupHeader: "SIMULATED RUNNER • orders.test.js",
+            mockupRows: [
+              { k: "FAIL", v: "Page 1 returns indices 0..1", tone: "danger" },
+              { k: "FAIL", v: "Negative page (-1) clamps to Page 1", tone: "danger" },
+              { k: "Mentor", v: "What does page * pageSize return for page=1?", tone: "info" },
+            ],
+          },
+          {
+            num: "03",
+            label: "Execute",
+            badge: "PHASE 03 • PATCH & VERIFY",
+            title: "Patch the service code and prove zero regressions.",
+            body: "Edit src/orders.js inside the browser workspace with keyboard shortcuts (Ctrl+R to test, Ctrl+S to save) until every single boundary test turns green.",
+            route: "lab",
+            cta: "Try Fixing TICKET-842",
+            mockupHeader: "src/orders.js • CLEAN PATCH",
+            mockupRows: [
+              { k: "Line 4", v: "const safePage = Math.max(1, page);", tone: "brand" },
+              { k: "Line 5", v: "const offset = (safePage - 1) * pageSize;", tone: "brand" },
+              { k: "Tests", v: "4 / 4 deterministic cases passing", tone: "brand" },
+            ],
+          },
+          {
+            num: "04",
+            label: "Verify",
+            badge: "PHASE 04 • READINESS PORTFOLIO",
+            title: "Merge your PR and prepare for faculty viva defense.",
+            body: "Shipping a verified PR updates your weighted 8-competency Readiness Index, plots your skill radar, and attaches viva defense questions directly to your code diff.",
+            route: "portfolio",
+            cta: "View Readiness Portfolio",
+            mockupHeader: "VERIFIED PR • PORTFOLIO SYNC",
+            mockupRows: [
+              { k: "Readiness", v: "Weighted across 8 competencies", tone: "brand" },
+              { k: "Evidence", v: "Git diff + test verification attached", tone: "info" },
+              { k: "Defense", v: "Viva rubric generated per merged PR", tone: "neutral" },
+            ],
+          },
+        ],
+        stack: [
+          { name: "Next.js", role: "App Router Frontend", icon: "layers" },
+          { name: "FastAPI", role: "Planned Python Backend", icon: "zap" },
+          { name: "PostgreSQL", role: "Relational Data Store", icon: "db" },
+          { name: "Monaco", role: "In-Browser Code Editor", icon: "code" },
+          { name: "Vitest", role: "Unit & Logic Verification", icon: "check" },
+          { name: "Gemini", role: "Socratic Mentor Engine", icon: "spark" },
+          { name: "GitHub", role: "PR & Diff Workflow", icon: "git" },
+        ],
+        audiences: [
+          {
+            role: "Students",
+            badge: "Proposed model",
+            summary: "Bridge the gap between classroom assignments and production engineering teams.",
+            points: [
+              "Work through realistic multi-file bug & feature sprints",
+              "Practice explaining architecture decisions for vivas & interviews",
+              "Graduate with a skill-indexed portfolio backed by real diffs",
+            ],
+          },
+          {
+            role: "Universities",
+            badge: "Proposed model",
+            summary: "Measure real cohort engineering readiness beyond static lab exams.",
+            points: [
+              "Track cohort readiness scores and weakest skills in one view",
+              "Use auto-attached viva questions during capstone evaluations",
+              "Detect plagiarism risks with process-level debugging telemetry",
+            ],
+          },
+          {
+            role: "Employers",
+            badge: "Proposed model",
+            summary: "Evaluate junior candidates on debugging hygiene, testing, and PR communication.",
+            points: [
+              "Inspect verified pull requests instead of generic resume claims",
+              "Compare candidates across 8 transparent weighted competencies",
+              "Reduce early-career onboarding ramp time",
+            ],
+          },
+        ],
+        faqs: [
+          {
+            q: "How is this different from LeetCode?",
+            a: "LeetCode evaluates isolated algorithms written from scratch in a single function. DevSim simulates a software team: you read tickets, inspect existing files, diagnose failing regression tests, submit pull requests, and defend your design trade-offs.",
+          },
+          {
+            q: "Does AI write the code for me?",
+            a: "No. The Simulation Lab mentor follows a Socratic rulebook—it asks guiding questions and unlocks progressive hints instead of pasting the finished patch, ensuring you genuinely understand every line you merge.",
+          },
+          {
+            q: "How is the score calculated?",
+            a: "Your Readiness Index is a transparent weighted sum: 20% Problem Solving, 20% Debugging, 15% Code Quality, 15% Testing, 10% System Design, 10% Git Workflow, 5% Security, and 5% AI Fluency. Confidence (low/medium/high) scales with completed tickets.",
+          },
+          {
+            q: "Is learner code run safely?",
+            a: "In this frontend-only prototype, the test runner is a clearly labeled Simulated Runner executing locally in your browser via try/catch. When connected to the planned FastAPI backend, untrusted code will run inside isolated ephemeral containers.",
+          },
+          {
+            q: "Is this validated?",
+            a: "Not yet at production scale—every metric and cohort record shown here is flagged 'Demo data' (isDemoData: true). Formal faculty pilot validation with final-year CS cohorts is planned after backend integration.",
+          },
+        ],
+      },
+      labHints: [
+        "Hint 1 (Check Page 1): With page = 1 and pageSize = 2, what does page * pageSize evaluate to? What 0-based array index should Page 1 start on?",
+        "Hint 2 (Check Edge Cases): If you change offset to (page - 1) * pageSize, what happens when page = 0 or page = -1? Remember slice() treats negative indices from the end of the array!",
+        "Hint 3 (Clamp First): Compute const safePage = Math.max(1, page); before calculating (safePage - 1) * pageSize.",
+      ],
+    };
+
+    /* =========================================================================
+       APPLICATION UI STATE (Lightweight reactive state for all views)
+       ========================================================================= */
+    const STATE = {
+      route: "home",
+      howTabIndex: 0,
+      openFaqIndex: 0,
+      drawerTicketId: null,
+      // Simulation Lab state
+      activeFile: "src/orders.js",
+      savedCode: INITIAL_ORDERS_CODE,
+      currentCode: INITIAL_ORDERS_CODE,
+      bottomTab: "tests", // "tests" | "terminal"
+      testRun: null,
+      prSubmitted: false,
+      revealedHints: 0,
+      hintsOpen: false,
+      mentorChat: [
+        {
+          sender: "mentor",
+          text: "Welcome to TICKET-842. Before editing src/orders.js, run the tests (Ctrl+R) and check why Page 1 returns ORD-103 and ORD-104.",
+        },
+      ],
+      // Mentors view state
+      mentorTab: "directory", // "directory" | "sessions"
+      mentorKindFilter: "all", // "all" | "ai" | "human"
+      mentorSkillFilter: "all",
+      // Community view state
+      communityTrack: "All",
+      expandedPostIds: { "post-1": true },
+      // Newsletter feedback
+      newsletterStatus: "",
+    };
+
+    /* =========================================================================
+       BLOCK 2: PURE LOGIC (Scoring, Mentor Ranking, Deterministic Test Runner)
+       ========================================================================= */
+
+    // Computes the exact weighted Readiness Index (0-100) and confidence tier
+    function computeReadinessScore(competencies, completedTickets) {
+      const weights = {
+        problemSolving: 0.20,
+        debugging: 0.20,
+        codeQuality: 0.15,
+        testing: 0.15,
+        systemDesign: 0.10,
+        gitWorkflow: 0.10,
+        security: 0.05,
+        aiFluency: 0.05,
+      };
+
+      let weightedSum = 0;
+      for (const comp of competencies) {
+        const w = weights[comp.key] ?? 0;
+        weightedSum += comp.score * w;
+      }
+
+      let confidence = "low";
+      if (completedTickets >= 8) {
+        confidence = "high";
+      } else if (completedTickets >= 4) {
+        confidence = "medium";
+      }
+
+      return {
+        index: Math.round(weightedSum),
+        confidence,
+        completedTickets,
+      };
+    }
+
+    // Ranks mentors by how well they cover the learner's weakest competencies
+    function rankMentorsByWeakestSkill(mentors, competencies) {
+      const sortedWeakest = [...competencies].sort((a, b) => a.score - b.score);
+      const lowest = sortedWeakest[0];
+      const secondLowest = sortedWeakest[1];
+
+      return mentors
+        .map((mentor) => {
+          let matchReason = null;
+          let rankWeight = 0;
+
+          if (mentor.specialties.includes(lowest.key)) {
+            matchReason = `Matched because your ${lowest.label} is ${lowest.score}%`;
+            rankWeight = 2;
+          } else if (secondLowest && mentor.specialties.includes(secondLowest.key)) {
+            matchReason = `Matched because your ${secondLowest.label} is ${secondLowest.score}%`;
+            rankWeight = 1;
+          }
+
+          return { ...mentor, matchReason, rankWeight };
+        })
+        .sort((a, b) => b.rankWeight - a.rankWeight || b.rating - a.rating);
+    }
+
+    // Deterministic simulated runner for TICKET-842 (no Docker backend required)
+    function runSimulatedTests(codeString) {
+      const sample = ["ORD-101", "ORD-102", "ORD-103", "ORD-104", "ORD-105", "ORD-106"];
+      const cases = [
+        { id: "t1", name: "Page 1 returns indices 0..1", page: 1, size: 2, expected: ["ORD-101", "ORD-102"] },
+        { id: "t2", name: "Page 2 returns indices 2..3", page: 2, size: 2, expected: ["ORD-103", "ORD-104"] },
+        { id: "t3", name: "Page 0 clamps safely to Page 1", page: 0, size: 2, expected: ["ORD-101", "ORD-102"] },
+        { id: "t4", name: "Negative page (-1) clamps safely to Page 1", page: -1, size: 2, expected: ["ORD-101", "ORD-102"] },
+      ];
+
+      const logs = [
+        "$ vitest run tests/orders.test.js --mode=simulated",
+        "ℹ Running deterministic browser evaluator (4 assertions)...",
+      ];
+
+      let fn = null;
+      try {
+        const builder = new Function(`${codeString}\nreturn typeof paginateOrders === "function" ? paginateOrders : null;`);
+        fn = builder();
+        if (!fn) throw new Error("paginateOrders(orders, page, pageSize) is not defined.");
+      } catch (err) {
+        logs.push(`✖ Compile error: ${err.message}`);
+        return {
+          passedCount: 0,
+          failedCount: cases.length,
+          totalCount: cases.length,
+          results: cases.map((c) => ({
+            id: c.id,
+            name: c.name,
+            passed: false,
+            error: `Compile error: ${err.message}`,
+          })),
+          logs,
+        };
+      }
+
+      const results = cases.map((c) => {
+        try {
+          const actual = fn([...sample], c.page, c.size);
+          const passed = JSON.stringify(actual) === JSON.stringify(c.expected);
+          if (passed) {
+            logs.push(`  ✓ ${c.name}`);
+            return { id: c.id, name: c.name, passed: true, error: "" };
+          }
+          const msg = `Expected ${JSON.stringify(c.expected)}, received ${JSON.stringify(actual)}`;
+          logs.push(`  ✖ ${c.name} — ${msg}`);
+          return { id: c.id, name: c.name, passed: false, error: msg };
+        } catch (err) {
+          const msg = `Runtime error: ${err.message}`;
+          logs.push(`  ✖ ${c.name} — ${msg}`);
+          return { id: c.id, name: c.name, passed: false, error: msg };
+        }
+      });
+
+      const passedCount = results.filter((r) => r.passed).length;
+      const failedCount = results.length - passedCount;
+      logs.push(
+        failedCount === 0
+          ? "✓ Test Suites: 1 passed | Tests: 4 passed (4 total)"
+          : `✖ Test Suites: 1 failed | Tests: ${passedCount} passed, ${failedCount} failed`
+      );
+
+      // Sync TICKET-842 failing count globally so Sprint Board & Home match the runner
+      const ticket = MOCK_DATA.tickets.find((t) => t.id === "TICKET-842");
+      if (ticket) ticket.failingTestCount = failedCount;
+
+      return { passedCount, failedCount, totalCount: results.length, results, logs };
+    }
+
+    // Socratic AI Mentor response rules — guides thinking without pasting raw answers
+    function getSocraticResponse(input) {
+      const q = input.toLowerCase();
+      if (q.includes("check offset") || q.includes("how to check offset")) {
+        return "To verify your offset formula: plug in page = 1 -> you need 0; page = 2 -> you need pageSize; page = 0 or -1 -> clamp page to 1 first with Math.max(1, page), then multiply (safePage - 1) * pageSize.";
+      }
+      if (q.includes("give") || q.includes("answer") || q.includes("solution") || q.includes("code")) {
+        return "I won't write the patch for you—you'll want to defend this PR in your viva. Try tracing page = 1 with pageSize = 2: what offset gives index 0 instead of index 2?";
+      }
+      if (q.includes("0") || q.includes("negative") || q.includes("clamp")) {
+        return "Great instinct to check boundary inputs. If someone passes page = -1, what negative number does (page - 1) * pageSize produce, and how does JavaScript Array.prototype.slice() treat negative start values?";
+      }
+      return "Start by tracing paginateOrders(sample, 1, 2) by hand. Notice the difference between 1-indexed API pages and 0-indexed JavaScript arrays—where does the off-by-one shift happen?";
+    }
+
+    /* =========================================================================
+       BLOCK 3: UI HELPERS (Safe escaping, icons, badges, modals, SVG charts)
+       ========================================================================= */
+
+    function esc(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function competencyLabel(key) {
+      const found = MOCK_DATA.readiness.competencies.find((c) => c.key === key);
+      return found ? found.label : key;
+    }
+
+    function priorityBadge(priority) {
+      const styles = {
+        P0: "border-danger/30 bg-danger/10 text-danger",
+        P1: "border-warn/30 bg-warn/10 text-warn",
+        P2: "border-info/30 bg-info/10 text-info",
+      };
+      return `<span class="inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${styles[priority] || styles.P2}">${priority}</span>`;
+    }
+
+    function stackSvgIcon(name) {
+      const paths = {
+        layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline>',
+        zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>',
+        db: '<ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>',
+        code: '<polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline>',
+        check: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline>',
+        spark: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"></path>',
+        git: '<circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M13 6h3a2 2 0 0 1 2 2v7"></path><line x1="6" y1="9" x2="6" y2="21"></line>',
+      };
+      return `<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.code}</svg>`;
+    }
+
+    // Uniform header bar at the top of every App Workspace page
+    function pageHeaderHtml({ title, subtitle, actionHtml = "" }) {
+      return `
+        <div class="mb-7 flex flex-col justify-between gap-4 border-b border-hairline pb-5 sm:flex-row sm:items-end">
+          <div>
+            <h1 class="text-xl font-semibold tracking-tight text-white sm:text-2xl">${title}</h1>
+            <p class="mt-1 text-sm text-slate-400">${subtitle}</p>
+          </div>
+          ${actionHtml ? `<div class="flex shrink-0 items-center gap-2.5">${actionHtml}</div>` : ""}
+        </div>
+      `;
+    }
+
+    // Accurately plots an 8-axis SVG radar chart from the exact competency array
+    function buildRadarSvg(competencies) {
+      const cx = 180;
+      const cy = 148;
+      const maxR = 96;
+      const count = competencies.length;
+
+      function pointAt(index, ratio) {
+        const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
+        return {
+          x: cx + Math.cos(angle) * maxR * ratio,
+          y: cy + Math.sin(angle) * maxR * ratio,
+        };
+      }
+
+      // Concentric octagon rings at 25%, 50%, 75%, 100%
+      const rings = [0.25, 0.5, 0.75, 1]
+        .map((ratio) => {
+          const pts = competencies.map((_, i) => {
+            const p = pointAt(i, ratio);
+            return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+          });
+          return `<polygon points="${pts.join(" ")}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" />`;
+        })
+        .join("");
+
+      // Spokes and crisp labels
+      const spokes = competencies
+        .map((comp, i) => {
+          const outer = pointAt(i, 1);
+          const lbl = pointAt(i, 1.24);
+          const anchor =
+            Math.abs(lbl.x - cx) < 12 ? "middle" : lbl.x > cx ? "start" : "end";
+          return `
+            <line x1="${cx}" y1="${cy}" x2="${outer.x.toFixed(1)}" y2="${outer.y.toFixed(1)}" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+            <text x="${lbl.x.toFixed(1)}" y="${(lbl.y + 3).toFixed(1)}" text-anchor="${anchor}" fill="#94A3B8" font-size="10" font-family="JetBrains Mono, monospace">
+              ${comp.label.replace("Problem Solving", "Prob. Solving").replace("System Design", "Sys. Design")}
+            </text>
+          `;
+        })
+        .join("");
+
+      // Actual learner data polygon & dots
+      const dataPoints = competencies.map((c, i) => pointAt(i, c.score / 100));
+      const polyStr = dataPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      const dots = dataPoints
+        .map(
+          (p) =>
+            `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="var(--brand)" stroke="#0B1220" stroke-width="1.5" />`
+        )
+        .join("");
+
+      return `
+        <svg viewBox="0 0 360 296" class="mx-auto w-full max-w-[360px]" role="img" aria-label="8-axis engineering competency radar chart">
+          ${rings}
+          ${spokes}
+          <polygon points="${polyStr}" fill="rgba(1,189,124,0.18)" stroke="var(--brand)" stroke-width="2" />
+          ${dots}
+        </svg>
+      `;
+    }
+
+    function openModal(title, bodyHtml) {
+      const backdrop = document.getElementById("modal-backdrop");
+      const card = document.getElementById("modal-card");
+      card.innerHTML = `
+        <div class="flex items-center justify-between border-b border-hairline pb-4">
+          <h2 id="modal-title" class="text-base font-semibold text-white">${title}</h2>
+          <button
+            type="button"
+            onclick="closeModal()"
+            aria-label="Close modal"
+            class="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-elevated hover:text-white"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="mt-4">${bodyHtml}</div>
+      `;
+      backdrop.classList.remove("hidden");
+      backdrop.classList.add("flex");
+    }
+
+    function closeModal() {
+      const backdrop = document.getElementById("modal-backdrop");
+      backdrop.classList.add("hidden");
+      backdrop.classList.remove("flex");
+    }
+
+    let toastTimeout = null;
+    function showToast(message, tone = "brand") {
+      const banner = document.getElementById("toast-banner");
+      const dot = document.getElementById("toast-dot");
+      document.getElementById("toast-text").textContent = message;
+      dot.className = `h-2 w-2 shrink-0 rounded-full ${tone === "danger" ? "bg-danger" : "bg-brand"}`;
+      banner.classList.remove("hidden");
+      banner.classList.add("flex");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.add("hidden");
+        banner.classList.remove("flex");
+      }, 3200);
+    }
+
+    /* =========================================================================
+       BLOCK 4: PAGE RENDERERS (One clean, dedicated renderer per page)
+       ========================================================================= */
+
+    // -------------------------------------------------------------------------
+    // PAGE 1: MARKETING LANDING PAGE (Kelo-inspired, 8 organized sections)
+    // -------------------------------------------------------------------------
+    function renderMarketing() {
+      const readiness = computeReadinessScore(
+        MOCK_DATA.readiness.competencies,
+        MOCK_DATA.readiness.completedTickets
+      );
+      const totalTests = MOCK_DATA.tickets.reduce((sum, t) => sum + t.totalTestCount, 0);
+      const shippedCount = MOCK_DATA.tickets.filter((t) => t.status === "shipped").length;
+      const ticket842 = MOCK_DATA.tickets.find((t) => t.id === "TICKET-842");
+      const step = MOCK_DATA.marketing.howItWorks[STATE.howTabIndex];
+
+      // Computed metrics directly from MOCK_DATA (zero invented ROI claims)
+      const computedMetrics = [
+        { code: "001", value: MOCK_DATA.readiness.competencies.length, label: "COMPETENCIES MEASURED", bars: [42, 65, 82, 100], lit: 4 },
+        { code: "002", value: MOCK_DATA.aiOrgRoles.length, label: "AI VIRTUAL ORG ROLES", bars: [38, 60, 88, 72], lit: 3 },
+        { code: "003", value: MOCK_DATA.tickets.length, label: "SEEDED SPRINT TICKETS", bars: [45, 70, 55, 85], lit: 2 },
+        { code: "004", value: totalTests, label: "AUTOMATED TEST CASES", bars: [30, 58, 76, 94], lit: 4 },
+      ];
+
+      document.getElementById("view-home").innerHTML = `
+        <!-- 1. HERO (Spacious dark obsidian with CSS-only animated mesh) -->
+        <section class="hero-mesh relative overflow-hidden px-4 pb-24 pt-32 sm:px-6 md:pt-40">
+          <div class="mx-auto max-w-5xl text-center">
+            <div class="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 font-mono text-[11px] text-slate-300 backdrop-blur-md">
+              <span class="h-1.5 w-1.5 rounded-full bg-brand"></span>
+              Virtual Software Internship • Sprint ${MOCK_DATA.sprintNumber}
+            </div>
+
+            <h1 class="mx-auto max-w-4xl text-4xl font-semibold tracking-tight text-white sm:text-5xl md:text-6xl md:leading-[1.08]">
+              Don't just learn to code.<br />
+              Learn to engineer <em class="italic font-medium text-brand">software</em>.
+            </h1>
+
+            <p class="mx-auto mt-5 max-w-xl text-base leading-relaxed text-slate-300">
+              Triage realistic sprint incidents, fix bugs verified by deterministic tests, and graduate with an auditable engineering readiness portfolio.
+            </p>
+
+            <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onclick="navigate('lab')"
+                class="rounded-full bg-brand px-7 py-3 text-sm font-semibold text-app shadow-lg shadow-brand/15 transition-colors hover:bg-brand-hover"
+              >
+                Enter Simulation Lab
+              </button>
+              <button
+                type="button"
+                onclick="navigate('sprint')"
+                class="rounded-full border border-white/15 bg-white/[0.04] px-7 py-3 text-sm font-medium text-white backdrop-blur-md transition-colors hover:bg-white/10"
+              >
+                View Demo Sprint
+              </button>
+            </div>
+
+            <!-- Glassmorphic Mini Dashboard Preview synced live to MOCK_DATA -->
+            <div class="mx-auto mt-16 max-w-4xl rounded-[28px] border border-white/10 bg-white/[0.04] p-5 text-left shadow-2xl backdrop-blur-2xl sm:p-6">
+              <div class="flex items-center justify-between border-b border-white/10 pb-4">
+                <div class="flex items-center gap-2">
+                  <span class="h-2.5 w-2.5 rounded-full bg-danger/70"></span>
+                  <span class="h-2.5 w-2.5 rounded-full bg-warn/70"></span>
+                  <span class="h-2.5 w-2.5 rounded-full bg-brand/70"></span>
+                  <span class="ml-2 font-mono text-[11px] text-slate-400">workspace // sprint-${MOCK_DATA.sprintNumber}</span>
+                </div>
+                <span class="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[10px] text-slate-300">
+                  Demo data
+                </span>
+              </div>
+
+              <div class="mt-5 grid gap-4 md:grid-cols-3">
+                <div class="rounded-2xl border border-white/10 bg-app/75 p-4">
+                  <p class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Sprint ${MOCK_DATA.sprintNumber} Progress</p>
+                  <p class="mt-2 text-2xl font-semibold text-white">${shippedCount} <span class="text-sm font-normal text-slate-400">/ ${MOCK_DATA.tickets.length} shipped</span></p>
+                  <div class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div class="h-full rounded-full bg-brand" style="width:${Math.round((shippedCount / MOCK_DATA.tickets.length) * 100)}%"></div>
+                  </div>
+                </div>
+
+                <div class="rounded-2xl border border-white/10 bg-app/75 p-4">
+                  <div class="flex items-center justify-between">
+                    <p class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Active Incident</p>
+                    ${priorityBadge(ticket842.priority)}
+                  </div>
+                  <p class="mt-2 font-mono text-sm font-semibold text-white">${ticket842.id}</p>
+                  <p class="mt-1 truncate text-xs text-slate-400">${esc(ticket842.title)}</p>
+                  <p class="mt-2 font-mono text-[11px] ${ticket842.failingTestCount === 0 ? "text-brand" : "text-danger"}">
+                    ${ticket842.failingTestCount === 0 ? "4/4 tests passing" : `${ticket842.failingTestCount}/${ticket842.totalTestCount} tests failing`}
+                  </p>
+                </div>
+
+                <div class="rounded-2xl border border-white/10 bg-app/75 p-4">
+                  <p class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Readiness Index</p>
+                  <div class="mt-2 flex items-baseline gap-2">
+                    <span class="text-2xl font-semibold text-brand">${readiness.index}</span>
+                    <span class="font-mono text-xs text-slate-400">/ 100</span>
+                  </div>
+                  <p class="mt-2 text-xs text-slate-400">Based on ${readiness.completedTickets} tickets (${readiness.confidence})</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- LIGHT MARKETING ZONE (Clean #FFFFFF & #F5F5F4 sections with rounded-[28px] cards) -->
+        <div class="bg-light-bg text-[var(--ink-light)]">
+
+          <!-- 2. BENTO FEATURES (5 structured cards in an asymmetric grid) -->
+          <section id="features" class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+            <div class="mb-12 grid gap-4 md:grid-cols-2 md:items-end">
+              <div>
+                <p class="font-mono text-xs font-medium uppercase tracking-widest text-brand">Platform Architecture</p>
+                <h2 class="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Built like a real engineering org.</h2>
+              </div>
+              <p class="text-sm leading-relaxed text-[var(--ink-light-muted)] md:text-right">
+                Five integrated modules replace fragmented tutorials with one cohesive sprint-to-portfolio workflow.
+              </p>
+            </div>
+
+            <div class="grid gap-4 md:grid-cols-6">
+              <!-- Card 1 (span 3) -->
+              <div class="rounded-[28px] border border-[var(--border-light)] bg-light-subtle p-7 md:col-span-3 flex flex-col justify-between gap-6">
+                <div>
+                  <span class="font-mono text-[11px] text-brand">01 // VIRTUAL ORG</span>
+                  <h3 class="mt-2 text-lg font-semibold">Virtual Software Company</h3>
+                  <p class="mt-1.5 text-sm leading-relaxed text-[var(--ink-light-muted)]">
+                    Operate inside Sprint ${MOCK_DATA.sprintNumber} with realistic P0/P1 tickets, async standup updates, and staging service telemetry.
+                  </p>
+                </div>
+                <div class="rounded-2xl border border-[var(--border-light)] bg-white p-4 font-mono text-xs space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="font-semibold text-slate-900">TICKET-842</span>
+                    <span class="rounded bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-600">P0 • orders-api</span>
+                  </div>
+                  <p class="text-[11px] text-slate-500">Status: In Investigation • 5 story points</p>
+                </div>
+              </div>
+
+              <!-- Card 2 (span 3) -->
+              <div class="rounded-[28px] border border-[var(--border-light)] bg-light-subtle p-7 md:col-span-3 flex flex-col justify-between gap-6">
+                <div>
+                  <span class="font-mono text-[11px] text-brand">02 // BROWSER IDE</span>
+                  <h3 class="mt-2 text-lg font-semibold">Simulation Lab</h3>
+                  <p class="mt-1.5 text-sm leading-relaxed text-[var(--ink-light-muted)]">
+                    Inspect multi-file codebases, run deterministic tests with Ctrl+R, and ship verified pull requests.
+                  </p>
+                </div>
+                <div class="rounded-2xl bg-app p-4 font-mono text-[11px] text-slate-200 space-y-1.5">
+                  <p class="text-slate-400">$ vitest run tests/orders.test.js</p>
+                  <p class="text-brand">✓ Page 1 returns indices 0..1</p>
+                  <p class="text-brand">✓ Negative page (-1) clamps safely</p>
+                </div>
+              </div>
+
+              <!-- Card 3 (span 2) -->
+              <div class="rounded-[28px] border border-[var(--border-light)] bg-light-subtle p-6 md:col-span-2 flex flex-col justify-between gap-5">
+                <div>
+                  <span class="font-mono text-[11px] text-brand">03 // GUIDANCE</span>
+                  <h3 class="mt-2 text-base font-semibold">Socratic AI Mentors</h3>
+                  <p class="mt-1.5 text-xs leading-relaxed text-[var(--ink-light-muted)]">
+                    Staged hints and probing questions build debugging judgment without spoiling the patch.
+                  </p>
+                </div>
+                <div class="rounded-xl border border-[var(--border-light)] bg-white p-3 text-xs text-slate-600">
+                  <span class="font-mono text-[10px] text-sky-600 block mb-1">AI Mentor</span>
+                  "What index does slice(offset) start at when page = 1?"
+                </div>
+              </div>
+
+              <!-- Card 4 (span 2) -->
+              <div class="rounded-[28px] border border-[var(--border-light)] bg-light-subtle p-6 md:col-span-2 flex flex-col justify-between gap-5">
+                <div>
+                  <span class="font-mono text-[11px] text-brand">04 // ANALYTICS</span>
+                  <h3 class="mt-2 text-base font-semibold">Readiness Dashboard</h3>
+                  <p class="mt-1.5 text-xs leading-relaxed text-[var(--ink-light-muted)]">
+                    Weighted formula across 8 transparent engineering competencies with confidence scoring.
+                  </p>
+                </div>
+                <div class="rounded-xl border border-[var(--border-light)] bg-white p-3 flex items-center justify-between">
+                  <span class="text-xs font-medium text-slate-600">Live Index</span>
+                  <span class="font-mono text-lg font-bold text-brand">${readiness.index}/100</span>
+                </div>
+              </div>
+
+              <!-- Card 5 (span 2) -->
+              <div class="rounded-[28px] border border-[var(--border-light)] bg-light-subtle p-6 md:col-span-2 flex flex-col justify-between gap-5">
+                <div>
+                  <span class="font-mono text-[11px] text-brand">05 // DEFENSE</span>
+                  <h3 class="mt-2 text-base font-semibold">Verified Portfolio</h3>
+                  <p class="mt-1.5 text-xs leading-relaxed text-[var(--ink-light-muted)]">
+                    Every merged PR stores its code diff alongside viva-style faculty defense questions.
+                  </p>
+                </div>
+                <div class="rounded-xl bg-app p-3 font-mono text-[10px] space-y-1">
+                  <p class="text-danger">- const offset = page * size;</p>
+                  <p class="text-brand">+ const offset = (safe - 1) * size;</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. HOW IT WORKS (4-tab interactive switcher) -->
+          <section id="how-it-works" class="mx-auto max-w-6xl px-4 py-20 sm:px-6 border-t border-[var(--border-light)]">
+            <div class="mx-auto mb-12 max-w-2xl text-center">
+              <p class="font-mono text-xs font-medium uppercase tracking-widest text-brand">How It Works</p>
+              <h2 class="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">From incident ticket to verified defense.</h2>
+            </div>
+
+            <div class="rounded-[28px] border border-[var(--border-light)] bg-light-subtle p-3 sm:p-4">
+              <div role="tablist" aria-label="Workflow steps" class="grid grid-cols-2 gap-2 md:grid-cols-4">
+                ${MOCK_DATA.marketing.howItWorks
+                  .map(
+                    (item, idx) => `
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected="${idx === STATE.howTabIndex}"
+                    onclick="setHowTab(${idx})"
+                    class="rounded-2xl px-4 py-3 text-left transition-all ${
+                      idx === STATE.howTabIndex
+                        ? "bg-white text-[var(--ink-light)] shadow-sm border border-[var(--border-light)]"
+                        : "text-[var(--ink-light-muted)] hover:bg-white/60"
+                    }"
+                  >
+                    <span class="font-mono text-[11px] text-brand mr-1.5">${item.num}</span>
+                    <span class="text-sm font-semibold">${item.label}</span>
+                  </button>
+                `
+                  )
+                  .join("")}
+              </div>
+
+              <div class="mt-4 grid gap-8 rounded-[22px] border border-[var(--border-light)] bg-white p-6 sm:p-10 md:grid-cols-2 md:items-center">
+                <div>
+                  <span class="inline-block rounded-full border border-brand/25 bg-brand/10 px-3 py-1 font-mono text-[10px] font-semibold tracking-wider text-brand">
+                    ${step.badge}
+                  </span>
+                  <h3 class="mt-4 text-2xl font-semibold tracking-tight">${step.title}</h3>
+                  <p class="mt-3 text-sm leading-relaxed text-[var(--ink-light-muted)]">${step.body}</p>
+                  <button
+                    type="button"
+                    onclick="navigate('${step.route}')"
+                    class="mt-6 inline-flex items-center gap-2 rounded-full bg-app px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand hover:text-app"
+                  >
+                    ${step.cta} →
+                  </button>
+                </div>
+
+                <div class="rounded-2xl border border-hairline bg-app p-5 text-white shadow-xl">
+                  <div class="mb-4 flex items-center justify-between border-b border-hairline pb-3">
+                    <span class="font-mono text-xs text-brand">${step.mockupHeader}</span>
+                    <span class="font-mono text-[10px] text-slate-400">STEP ${step.num}</span>
+                  </div>
+                  <div class="space-y-2.5 font-mono text-xs">
+                    ${step.mockupRows
+                      .map((r) => {
+                        const color =
+                          r.tone === "danger"
+                            ? "text-danger"
+                            : r.tone === "brand"
+                            ? "text-brand"
+                            : r.tone === "info"
+                            ? "text-info"
+                            : "text-slate-200";
+                        return `
+                          <div class="flex items-start justify-between gap-4 rounded-xl border border-hairline bg-surface px-3.5 py-2.5">
+                            <span class="text-slate-400 shrink-0">${r.k}</span>
+                            <span class="${color} text-right">${esc(r.v)}</span>
+                          </div>
+                        `;
+                      })
+                      .join("")}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. TECH STACK GRID (Clean inline SVG badges, zero external CDNs) -->
+          <section id="stack" class="mx-auto max-w-6xl px-4 py-20 sm:px-6 border-t border-[var(--border-light)]">
+            <div class="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <p class="font-mono text-xs font-medium uppercase tracking-widest text-brand">Engineering Stack</p>
+                <h2 class="mt-2 text-3xl font-semibold tracking-tight">Standard production tooling.</h2>
+              </div>
+              <p class="max-w-sm text-sm text-[var(--ink-light-muted)]">
+                Built around the real tools students will encounter on day one of an internship.
+              </p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+              ${MOCK_DATA.marketing.stack
+                .map(
+                  (item) => `
+                <div class="rounded-2xl border border-[var(--border-light)] bg-light-subtle/70 p-4 transition-colors hover:border-brand/50 hover:bg-white">
+                  <div class="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-light)] bg-white text-[var(--ink-light)]">
+                    ${stackSvgIcon(item.icon)}
+                  </div>
+                  <p class="text-sm font-semibold">${item.name}</p>
+                  <p class="mt-0.5 text-[11px] leading-snug text-[var(--ink-light-muted)]">${item.role}</p>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </section>
+
+          <!-- 5. COMPUTED PLATFORM METRICS STRIP -->
+          <section class="mx-auto max-w-6xl px-4 py-20 sm:px-6 border-t border-[var(--border-light)]">
+            <div class="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <p class="font-mono text-xs font-medium uppercase tracking-widest text-brand">Verified Scope</p>
+                <h2 class="mt-2 text-3xl font-semibold tracking-tight">Computed directly from workspace data.</h2>
+              </div>
+              <p class="max-w-xs text-sm text-[var(--ink-light-muted)] sm:text-right">
+                Zero invented ROI percentages. Every number reflects real seeded entities in this build.
+              </p>
+            </div>
+
+            <div class="grid grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-light)] overflow-hidden rounded-[28px] border border-[var(--border-light)] bg-light-subtle lg:grid-cols-4">
+              ${computedMetrics
+                .map(
+                  (m) => `
+                <div class="flex flex-col justify-between bg-white/80 p-7 min-h-[180px]">
+                  <div class="flex items-center justify-between">
+                    <span class="font-mono text-xs text-[var(--ink-light-muted)]">${m.code}</span>
+                    <div class="flex items-end gap-1 h-4" aria-hidden="true">
+                      ${m.bars
+                        .map(
+                          (h, idx) =>
+                            `<span class="w-1 rounded-full ${idx < m.lit ? "bg-brand" : "bg-zinc-200"}" style="height:${h}%"></span>`
+                        )
+                        .join("")}
+                    </div>
+                  </div>
+                  <div class="mt-6">
+                    <p class="text-4xl font-semibold tracking-tight">${m.value}</p>
+                    <p class="mt-2 font-mono text-[10px] font-semibold tracking-wider text-[var(--ink-light-muted)]">${m.label}</p>
+                  </div>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </section>
+
+          <!-- 6. STAKEHOLDERS / AUDIENCE CARDS (No prices, labeled "Proposed model") -->
+          <section class="mx-auto max-w-6xl px-4 py-20 sm:px-6 border-t border-[var(--border-light)]">
+            <div class="mx-auto mb-12 max-w-2xl text-center">
+              <p class="font-mono text-xs font-medium uppercase tracking-widest text-brand">Stakeholders</p>
+              <h2 class="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Designed for learners, faculty, and hiring teams.</h2>
+            </div>
+
+            <div class="grid gap-5 lg:grid-cols-3">
+              ${MOCK_DATA.marketing.audiences
+                .map(
+                  (a, idx) => `
+                <div class="flex flex-col justify-between rounded-[28px] border p-7 ${
+                  idx === 2
+                    ? "border-app bg-app text-white"
+                    : "border-[var(--border-light)] bg-light-subtle text-[var(--ink-light)]"
+                }">
+                  <div>
+                    <div class="flex items-center justify-between gap-2">
+                      <h3 class="text-xl font-semibold">${a.role}</h3>
+                      <span class="rounded-full border px-2.5 py-0.5 font-mono text-[10px] ${
+                        idx === 2
+                          ? "border-brand/40 bg-brand/15 text-brand"
+                          : "border-[var(--border-light)] bg-white text-[var(--ink-light-muted)]"
+                      }">
+                        ${a.badge}
+                      </span>
+                    </div>
+                    <p class="mt-3 text-sm leading-relaxed ${idx === 2 ? "text-slate-300" : "text-[var(--ink-light-muted)]"}">${a.summary}</p>
+                    <div class="my-5 h-px ${idx === 2 ? "bg-white/10" : "bg-[var(--border-light)]"}"></div>
+                    <ul class="space-y-2.5 text-sm">
+                      ${a.points
+                        .map(
+                          (pt) => `
+                        <li class="flex items-start gap-2.5">
+                          <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-brand"></span>
+                          <span class="${idx === 2 ? "text-slate-200" : "text-slate-700"}">${pt}</span>
+                        </li>
+                      `
+                        )
+                        .join("")}
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    onclick="navigate('${idx === 1 ? "faculty" : idx === 2 ? "portfolio" : "sprint"}')"
+                    class="mt-7 w-full rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors ${
+                      idx === 2
+                        ? "bg-brand text-app hover:bg-brand-hover"
+                        : "bg-app text-white hover:bg-brand hover:text-app"
+                    }"
+                  >
+                    Explore ${a.role} View
+                  </button>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </section>
+
+          <!-- 7. HONEST FAQ ACCORDION -->
+          <section id="faq" class="mx-auto max-w-3xl px-4 py-20 sm:px-6 border-t border-[var(--border-light)]">
+            <div class="mb-10 text-center">
+              <p class="font-mono text-xs font-medium uppercase tracking-widest text-brand">Transparency</p>
+              <h2 class="mt-2 text-3xl font-semibold tracking-tight">Frequently Asked Questions</h2>
+            </div>
+
+            <div class="divide-y divide-[var(--border-light)] overflow-hidden rounded-[24px] border border-[var(--border-light)] bg-light-subtle/60">
+              ${MOCK_DATA.marketing.faqs
+                .map((item, idx) => {
+                  const open = STATE.openFaqIndex === idx;
+                  return `
+                    <div>
+                      <button
+                        type="button"
+                        aria-expanded="${open}"
+                        onclick="toggleFaq(${idx})"
+                        class="flex w-full items-center justify-between gap-4 px-6 py-5 text-left text-sm font-semibold transition-colors hover:bg-white/70 sm:text-base"
+                      >
+                        <span>${esc(item.q)}</span>
+                        <span class="font-mono text-base text-brand">${open ? "−" : "+"}</span>
+                      </button>
+                      ${
+                        open
+                          ? `<div class="px-6 pb-5 text-sm leading-relaxed text-[var(--ink-light-muted)]">${esc(item.a)}</div>`
+                          : ""
+                      }
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>
+          </section>
+        </div>
+
+        <!-- 8. SLEEK DARK FOOTER WITH WORKING NEWSLETTER VALIDATION -->
+        <footer class="border-t border-hairline bg-app text-slate-300">
+          <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+            <div class="flex flex-col justify-between gap-6 border-b border-hairline pb-10 md:flex-row md:items-center">
+              <div>
+                <h2 class="text-lg font-semibold text-white">Follow DevSim's development</h2>
+                <p class="mt-1 text-xs text-slate-400">Get notified when FastAPI sandboxed execution and university pilots launch.</p>
+              </div>
+              <form onsubmit="handleNewsletterSubmit(event)" class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                <label for="newsletter-email" class="sr-only">Email address</label>
+                <input
+                  id="newsletter-email"
+                  type="email"
+                  placeholder="you@university.edu"
+                  class="w-full rounded-xl border border-hairline bg-surface px-4 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-brand focus:outline-none sm:w-64"
+                />
+                <button
+                  type="submit"
+                  class="rounded-xl bg-brand px-5 py-2.5 text-xs font-semibold text-app transition-colors hover:bg-brand-hover"
+                >
+                  Subscribe
+                </button>
+              </form>
+            </div>
+            ${
+              STATE.newsletterStatus
+                ? `<p class="mt-3 font-mono text-xs text-brand">${esc(STATE.newsletterStatus)}</p>`
+                : ""
+            }
+
+            <div class="mt-10 grid gap-8 sm:grid-cols-3">
+              <div>
+                <p class="text-sm font-semibold text-white">DevSim</p>
+                <p class="mt-2 max-w-xs text-xs leading-relaxed text-slate-400">
+                  "Don't just learn to code. Learn to engineer software."
+                </p>
+              </div>
+              <div>
+                <p class="font-mono text-[11px] uppercase tracking-wider text-slate-400">Workspace</p>
+                <div class="mt-3 flex flex-col items-start gap-2 text-xs">
+                  <button type="button" onclick="navigate('sprint')" class="hover:text-white">Sprint Board</button>
+                  <button type="button" onclick="navigate('lab')" class="hover:text-white">Simulation Lab</button>
+                  <button type="button" onclick="navigate('portfolio')" class="hover:text-white">Readiness Portfolio</button>
+                </div>
+              </div>
+              <div>
+                <p class="font-mono text-[11px] uppercase tracking-wider text-slate-400">Ecosystem</p>
+                <div class="mt-3 flex flex-col items-start gap-2 text-xs">
+                  <button type="button" onclick="navigate('mentors')" class="hover:text-white">Mentors &amp; Sessions</button>
+                  <button type="button" onclick="navigate('community')" class="hover:text-white">Community Board</button>
+                  <button type="button" onclick="navigate('faculty')" class="hover:text-white">Faculty Cohort View</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-6 font-mono text-[11px] text-slate-500">
+              <span>© 2026 DevSim Capstone Project</span>
+              <span>Frontend Prototype • All seed records flagged isDemoData: true</span>
+            </div>
+          </div>
+        </footer>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // PAGE 2: SPRINT BOARD (KPI Row + 4-Col Kanban + Slide-Over + Bottom Grid)
+    // -------------------------------------------------------------------------
+    function renderSprintBoard() {
+      const shipped = MOCK_DATA.tickets.filter((t) => t.status === "shipped").length;
+      const ticket842 = MOCK_DATA.tickets.find((t) => t.id === "TICKET-842");
+      const totalFailing = MOCK_DATA.tickets.reduce((s, t) => s + t.failingTestCount, 0);
+      const degradedCount = MOCK_DATA.telemetry.filter((s) => s.status !== "healthy").length;
+
+      const columns = [
+        { key: "ready", label: "Ready", dot: "bg-slate-400" },
+        { key: "in_investigation", label: "In Investigation", dot: "bg-warn" },
+        { key: "code_review", label: "Code Review", dot: "bg-info" },
+        { key: "shipped", label: "Shipped", dot: "bg-brand" },
+      ];
+
+      document.getElementById("view-sprint").innerHTML = `
+        <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 space-y-8">
+          ${pageHeaderHtml({
+            title: `Sprint ${MOCK_DATA.sprintNumber} Board`,
+            subtitle: "Click any ticket to open the diagnosis drawer, move columns, or jump straight into the Simulation Lab.",
+            actionHtml: `
+              <button type="button" onclick="navigate('lab')" class="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-app transition-colors hover:bg-brand-hover">
+                Open TICKET-842 in Lab →
+              </button>
+            `,
+          })}
+
+          <!-- 4 Sleek KPI Summary Cards -->
+          <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="rounded-2xl border border-hairline bg-surface p-4">
+              <p class="font-mono text-[11px] text-slate-400">SPRINT ${MOCK_DATA.sprintNumber} PROGRESS</p>
+              <p class="mt-2 text-2xl font-semibold text-white">${shipped} <span class="text-sm font-normal text-slate-400">/ ${MOCK_DATA.tickets.length} shipped</span></p>
+            </div>
+            <div class="rounded-2xl border border-hairline bg-surface p-4">
+              <p class="font-mono text-[11px] text-slate-400">ACTIVE INCIDENT</p>
+              <div class="mt-2 flex items-center gap-2">
+                <span class="font-mono text-xl font-semibold text-white">${ticket842.id}</span>
+                ${priorityBadge(ticket842.priority)}
+              </div>
+            </div>
+            <div class="rounded-2xl border border-hairline bg-surface p-4">
+              <p class="font-mono text-[11px] text-slate-400">FAILING TESTS (SYNCED)</p>
+              <p class="mt-2 text-2xl font-semibold ${totalFailing === 0 ? "text-brand" : "text-danger"}">${totalFailing}</p>
+            </div>
+            <div class="rounded-2xl border border-hairline bg-surface p-4">
+              <p class="font-mono text-[11px] text-slate-400">DEGRADED SERVICES</p>
+              <p class="mt-2 text-2xl font-semibold ${degradedCount === 0 ? "text-brand" : "text-warn"}">${degradedCount} <span class="text-sm font-normal text-slate-400">/ ${MOCK_DATA.telemetry.length}</span></p>
+            </div>
+          </section>
+
+          <!-- Clean 4-Column Kanban Board -->
+          <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            ${columns
+              .map((col) => {
+                const items = MOCK_DATA.tickets.filter((t) => t.status === col.key);
+                return `
+                  <div class="flex flex-col rounded-2xl border border-hairline bg-surface/50 p-3.5">
+                    <div class="mb-3 flex items-center justify-between px-1">
+                      <div class="flex items-center gap-2">
+                        <span class="h-2 w-2 rounded-full ${col.dot}"></span>
+                        <h2 class="text-xs font-semibold tracking-wide text-slate-200">${col.label}</h2>
+                      </div>
+                      <span class="rounded-md bg-app px-2 py-0.5 font-mono text-[11px] text-slate-400">${items.length}</span>
+                    </div>
+
+                    <div class="space-y-2.5 flex-1">
+                      ${
+                        items.length === 0
+                          ? `<div class="rounded-xl border border-dashed border-hairline py-8 text-center text-xs text-slate-500">No tickets</div>`
+                          : items
+                              .map(
+                                (t) => `
+                            <button
+                              type="button"
+                              onclick="openTicketDrawer('${t.id}')"
+                              class="group w-full rounded-xl border border-hairline bg-surface p-4 text-left transition-all hover:border-brand/40 hover:bg-elevated"
+                            >
+                              <div class="flex items-center justify-between gap-2">
+                                <span class="font-mono text-xs font-medium text-slate-300 group-hover:text-white">${t.id}</span>
+                                ${priorityBadge(t.priority)}
+                              </div>
+                              <p class="mt-2.5 text-sm font-medium leading-snug text-white">${esc(t.title)}</p>
+                              <div class="mt-4 flex items-center justify-between font-mono text-[11px]">
+                                <span class="rounded-md bg-app px-2 py-0.5 text-slate-400">${t.service}</span>
+                                <span class="${t.failingTestCount > 0 ? "text-danger" : "text-brand"}">
+                                  ${t.failingTestCount > 0 ? `${t.failingTestCount}/${t.totalTestCount} fail` : `${t.totalTestCount}/${t.totalTestCount} pass`}
+                                </span>
+                              </div>
+                            </button>
+                          `
+                              )
+                              .join("")
+                      }
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")}
+          </section>
+
+          <!-- Bottom 2-Column Balanced Section: Standups + Environment Telemetry -->
+          <section class="grid gap-6 lg:grid-cols-2">
+            <div class="rounded-2xl border border-hairline bg-surface p-5">
+              <div class="mb-4 flex items-center justify-between">
+                <h2 class="text-sm font-semibold text-white">Async Standup Feed</h2>
+                <span class="font-mono text-[11px] text-slate-400">Sprint ${MOCK_DATA.sprintNumber}</span>
+              </div>
+              <div class="space-y-3">
+                ${MOCK_DATA.standups
+                  .map(
+                    (s) => `
+                  <div class="rounded-xl border border-hairline bg-app/60 p-4">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-semibold text-white">${esc(s.author)}</span>
+                        <span class="rounded-full border border-info/30 bg-info/10 px-2 py-0.5 font-mono text-[10px] text-info">${esc(s.role)}</span>
+                      </div>
+                      <span class="font-mono text-[11px] text-slate-500">${s.time}</span>
+                    </div>
+                    <p class="mt-2 text-xs leading-relaxed text-slate-300">${esc(s.text)}</p>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-hairline bg-surface p-5">
+              <div class="mb-4 flex items-center justify-between">
+                <h2 class="text-sm font-semibold text-white">Environment Telemetry</h2>
+                <span class="font-mono text-[11px] text-slate-400">Staging Cluster</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="border-b border-hairline font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                      <th class="pb-3 font-medium">Service</th>
+                      <th class="pb-3 font-medium">Health</th>
+                      <th class="pb-3 font-medium">Latency</th>
+                      <th class="pb-3 font-medium text-right">Error Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-white/[0.06] font-mono">
+                    ${MOCK_DATA.telemetry
+                      .map((row) => {
+                        const healthy = row.status === "healthy";
+                        return `
+                          <tr>
+                            <td class="py-3.5 text-white">${row.service}</td>
+                            <td class="py-3.5">
+                              <span class="inline-flex items-center gap-1.5 ${healthy ? "text-brand" : "text-warn"}">
+                                <span class="h-1.5 w-1.5 rounded-full ${healthy ? "bg-brand" : "bg-warn"}"></span>
+                                ${row.status}
+                              </span>
+                            </td>
+                            <td class="py-3.5 text-slate-300">${row.latencyMs}ms</td>
+                            <td class="py-3.5 text-right ${healthy ? "text-slate-300" : "text-warn"}">${row.errorRate}</td>
+                          </tr>
+                        `;
+                      })
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // PAGE 3: SIMULATION LAB (3-Pane IDE with Line Gutter, Runner & Mentor)
+    // -------------------------------------------------------------------------
+    function renderSimulationLab() {
+      const run = STATE.testRun || runSimulatedTests(STATE.currentCode);
+      STATE.testRun = run;
+      const allPassed = run.failedCount === 0;
+      const isModified = STATE.currentCode !== INITIAL_ORDERS_CODE;
+      const isEditable = STATE.activeFile === "src/orders.js";
+
+      const fileMap = {
+        "src/orders.js": STATE.currentCode,
+        "tests/orders.test.js": ORDERS_TEST_CODE,
+        "README.md": LAB_README_TEXT,
+      };
+      const shownText = fileMap[STATE.activeFile] || STATE.currentCode;
+      const lineCount = Math.max(12, shownText.split("\n").length);
+      const lineNumbersHtml = Array.from({ length: lineCount }, (_, i) => `<div>${i + 1}</div>`).join("");
+
+      document.getElementById("view-lab").innerHTML = `
+        <div class="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 space-y-4">
+          <!-- Responsive notice for small screens -->
+          <div class="rounded-xl border border-warn/30 bg-warn/10 px-4 py-2.5 text-xs text-warn lg:hidden">
+            Best experienced on desktop — the 3-pane IDE stacks below on narrow viewports.
+          </div>
+
+          <!-- Clean IDE Header Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-hairline bg-surface px-4 py-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="font-mono text-xs text-slate-400">Sprint ${MOCK_DATA.sprintNumber} /</span>
+              <span class="font-mono text-xs font-semibold text-white">TICKET-842</span>
+              ${priorityBadge("P0")}
+              <span class="rounded-full border border-info/30 bg-info/10 px-2.5 py-0.5 font-mono text-[11px] text-info">
+                Simulated runner
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="hidden sm:inline-flex items-center gap-1 rounded-lg border border-hairline bg-app px-2.5 py-1.5 font-mono text-[10px] text-slate-400">
+                Ctrl+R Run • Ctrl+S Save
+              </span>
+              <button
+                type="button"
+                onclick="handleRunTests()"
+                class="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-app transition-colors hover:bg-brand-hover"
+              >
+                Run Tests
+              </button>
+              <button
+                type="button"
+                onclick="openCreatePrModal()"
+                ${!allPassed || STATE.prSubmitted ? "disabled" : ""}
+                class="rounded-xl border border-brand/40 bg-brand/15 px-4 py-2 text-xs font-semibold text-brand transition-colors hover:bg-brand/25 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                ${STATE.prSubmitted ? "PR Shipped ✓" : "Submit PR"}
+              </button>
+            </div>
+          </div>
+
+          <!-- 3-Pane IDE Grid with crisp 1px dividers -->
+          <div class="grid overflow-hidden rounded-2xl border border-hairline bg-surface lg:grid-cols-[220px_1fr_320px] lg:divide-x lg:divide-white/[0.08]">
+
+            <!-- LEFT PANE: File Explorer + Source Control -->
+            <aside class="flex flex-col justify-between p-4 border-b border-hairline lg:border-b-0">
+              <div>
+                <p class="mb-2.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">Explorer • orders-api</p>
+                <div class="space-y-1">
+                  ${Object.keys(fileMap)
+                    .map((path) => {
+                      const active = STATE.activeFile === path;
+                      return `
+                        <button
+                          type="button"
+                          onclick="selectLabFile('${path}')"
+                          class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 font-mono text-xs transition-colors ${
+                            active
+                              ? "bg-elevated text-white"
+                              : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-200"
+                          }"
+                        >
+                          <span class="truncate">${path}</span>
+                          ${path === "src/orders.js" && isModified ? `<span class="text-[10px] text-warn">M</span>` : ""}
+                        </button>
+                      `;
+                    })
+                    .join("")}
+                </div>
+              </div>
+
+              <div class="mt-6 border-t border-hairline pt-4">
+                <p class="mb-2 font-mono text-[10px] uppercase tracking-wider text-slate-400">Source Control</p>
+                <div class="rounded-xl border border-hairline bg-app/70 p-3 font-mono text-[11px]">
+                  <p class="text-slate-400">Branch: <span class="text-white">fix/ticket-842</span></p>
+                  <p class="mt-1.5 ${isModified ? "text-warn" : "text-slate-500"}">
+                    ${isModified ? "1 modified file (src/orders.js)" : "Working tree clean"}
+                  </p>
+                </div>
+              </div>
+            </aside>
+
+            <!-- CENTER SPLIT PANE: Code Editor (top) + Tabbed Test/Terminal (bottom) -->
+            <section class="flex min-w-0 flex-col divide-y divide-white/[0.08]">
+              <!-- Editor Tab Bar -->
+              <div class="flex items-center justify-between bg-elevated/60 px-4 py-2">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs font-medium text-white">${STATE.activeFile}</span>
+                  <span class="rounded bg-app px-2 py-0.5 font-mono text-[10px] ${isEditable ? "text-brand" : "text-slate-400"}">
+                    ${isEditable ? "Editable" : "Read-only"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onclick="handleResetCode()"
+                  class="rounded-lg border border-hairline bg-app px-2.5 py-1 font-mono text-[11px] text-slate-300 transition-colors hover:border-white/20 hover:text-white"
+                >
+                  Reset Code
+                </button>
+              </div>
+
+              <!-- Code Editor with Synced Line-Number Gutter -->
+              <div class="flex h-[270px] bg-app">
+                <div
+                  id="editor-gutter"
+                  aria-hidden="true"
+                  class="editor-metrics select-none overflow-hidden border-r border-hairline bg-app px-3 py-3 text-right text-slate-600"
+                >
+                  ${lineNumbersHtml}
+                </div>
+                <label for="lab-editor-textarea" class="sr-only">Code Editor for ${STATE.activeFile}</label>
+                <textarea
+                  id="lab-editor-textarea"
+                  spellcheck="false"
+                  ${isEditable ? "" : "readonly"}
+                  class="editor-metrics thin-scroll h-full w-full resize-none bg-app p-3 text-slate-100 focus:outline-none"
+                >${esc(shownText)}</textarea>
+              </div>
+
+              <!-- Bottom Tabbed Output Panel -->
+              <div class="flex flex-col bg-surface">
+                <div class="flex items-center justify-between border-b border-hairline px-4 py-2">
+                  <div class="flex items-center gap-1" role="tablist" aria-label="Runner output tabs">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected="${STATE.bottomTab === "tests"}"
+                      onclick="setLabBottomTab('tests')"
+                      class="rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
+                        STATE.bottomTab === "tests" ? "bg-elevated text-white" : "text-slate-400 hover:text-white"
+                      }"
+                    >
+                      Test Results
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected="${STATE.bottomTab === "terminal"}"
+                      onclick="setLabBottomTab('terminal')"
+                      class="rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
+                        STATE.bottomTab === "terminal" ? "bg-elevated text-white" : "text-slate-400 hover:text-white"
+                      }"
+                    >
+                      Terminal Output
+                    </button>
+                  </div>
+
+                  <span class="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                    allPassed ? "bg-brand/15 text-brand" : "bg-danger/15 text-danger"
+                  }">
+                    ${run.passedCount} / ${run.totalCount} Passed
+                  </span>
+                </div>
+
+                <div class="thin-scroll h-[220px] overflow-y-auto bg-app/80 p-4">
+                  ${
+                    STATE.bottomTab === "tests"
+                      ? `<div class="space-y-2 font-mono text-xs">
+                          ${run.results
+                            .map(
+                              (r) => `
+                            <div class="rounded-xl border px-3.5 py-2.5 ${
+                              r.passed ? "border-brand/25 bg-brand/[0.06]" : "border-danger/25 bg-danger/[0.06]"
+                            }">
+                              <div class="flex items-center gap-2">
+                                <span class="font-semibold ${r.passed ? "text-brand" : "text-danger"}">${r.passed ? "PASS" : "FAIL"}</span>
+                                <span class="text-slate-200">${esc(r.name)}</span>
+                              </div>
+                              ${r.error ? `<p class="mt-1 text-[11px] text-slate-400">${esc(r.error)}</p>` : ""}
+                            </div>
+                          `
+                            )
+                            .join("")}
+                        </div>`
+                      : `<pre class="font-mono text-xs leading-relaxed text-slate-300">${run.logs.map((l) => esc(l)).join("\n")}</pre>`
+                  }
+                </div>
+              </div>
+            </section>
+
+            <!-- RIGHT PANE: Socratic AI Mentor -->
+            <aside class="flex flex-col p-4 border-t border-hairline lg:border-t-0">
+              <div class="flex items-center justify-between border-b border-hairline pb-3">
+                <div>
+                  <h2 class="text-sm font-semibold text-white">Socratic AI Mentor</h2>
+                  <p class="font-mono text-[10px] text-info">Questions first • Never spoils code</p>
+                </div>
+                <span class="rounded-full border border-info/30 bg-info/10 px-2 py-0.5 font-mono text-[10px] text-info">AI</span>
+              </div>
+
+              <!-- Compact Learning Objective -->
+              <div class="mt-3 rounded-xl border border-hairline bg-app/60 p-3">
+                <p class="font-mono text-[10px] uppercase tracking-wider text-brand">Learning Objective</p>
+                <p class="mt-1 text-xs leading-relaxed text-slate-300">
+                  Translate 1-indexed pagination into 0-indexed slices and defend against negative or zero page numbers.
+                </p>
+              </div>
+
+              <!-- Collapsible Staged Hints -->
+              <div class="mt-3 rounded-xl border border-hairline bg-app/50 p-3">
+                <button
+                  type="button"
+                  onclick="toggleHintsDrawer()"
+                  class="flex w-full items-center justify-between text-left font-mono text-[11px] text-slate-300 hover:text-white"
+                >
+                  <span>Staged Hints (${STATE.revealedHints}/${MOCK_DATA.labHints.length})</span>
+                  <span>${STATE.hintsOpen ? "−" : "+"}</span>
+                </button>
+                ${
+                  STATE.hintsOpen
+                    ? `<div class="mt-2.5 space-y-2">
+                        <div class="flex flex-wrap gap-1.5">
+                          ${MOCK_DATA.labHints
+                            .map((_, idx) => {
+                              const unlocked = idx <= STATE.revealedHints;
+                              const shown = idx < STATE.revealedHints;
+                              return `
+                                <button
+                                  type="button"
+                                  onclick="revealLabHint(${idx})"
+                                  ${!unlocked ? "disabled" : ""}
+                                  class="rounded-md border px-2 py-1 font-mono text-[10px] ${
+                                    shown
+                                      ? "border-brand/40 bg-brand/15 text-brand"
+                                      : unlocked
+                                      ? "border-hairline bg-elevated text-white hover:border-brand"
+                                      : "border-hairline bg-app text-slate-500 opacity-50 cursor-not-allowed"
+                                  }"
+                                >
+                                  Hint ${idx + 1}
+                                </button>
+                              `;
+                            })
+                            .join("")}
+                        </div>
+                        ${MOCK_DATA.labHints
+                          .slice(0, STATE.revealedHints)
+                          .map(
+                            (h) =>
+                              `<p class="rounded-lg border border-warn/25 bg-warn/10 p-2 text-[11px] leading-relaxed text-slate-200">${esc(h)}</p>`
+                          )
+                          .join("")}
+                      </div>`
+                    : ""
+                }
+              </div>
+
+              <!-- Message Stream -->
+              <div id="lab-mentor-stream" class="thin-scroll my-3 flex-1 space-y-2.5 overflow-y-auto max-h-[240px] pr-1">
+                ${STATE.mentorChat
+                  .map(
+                    (m) => `
+                  <div class="rounded-xl p-3 text-xs leading-relaxed ${
+                    m.sender === "mentor"
+                      ? "border border-info/20 bg-info/[0.08] text-slate-200"
+                      : "ml-5 border border-hairline bg-elevated text-white"
+                  }">
+                    <span class="mb-1 block font-mono text-[10px] ${m.sender === "mentor" ? "text-info" : "text-slate-400"}">
+                      ${m.sender === "mentor" ? "AI Mentor" : "You"}
+                    </span>
+                    ${esc(m.text)}
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+
+              <!-- Chat Input -->
+              <form onsubmit="handleLabMentorSubmit(event)" class="mt-auto flex gap-2 pt-2 border-t border-hairline">
+                <label for="lab-mentor-input" class="sr-only">Ask the Socratic Mentor</label>
+                <input
+                  id="lab-mentor-input"
+                  type="text"
+                  placeholder="Ask about offset or page 0..."
+                  class="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-brand focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  class="shrink-0 rounded-xl bg-elevated px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand hover:text-app"
+                >
+                  Send
+                </button>
+              </form>
+            </aside>
+          </div>
+        </div>
+      `;
+
+      // Bind live editor input, Tab indentation, and line-number scroll sync
+      const textarea = document.getElementById("lab-editor-textarea");
+      const gutter = document.getElementById("editor-gutter");
+      if (textarea && gutter) {
+        textarea.addEventListener("scroll", () => {
+          gutter.scrollTop = textarea.scrollTop;
+        });
+        textarea.addEventListener("input", () => {
+          if (STATE.activeFile === "src/orders.js") {
+            STATE.currentCode = textarea.value;
+            const lines = Math.max(12, textarea.value.split("\n").length);
+            gutter.innerHTML = Array.from({ length: lines }, (_, i) => `<div>${i + 1}</div>`).join("");
+          }
+        });
+        textarea.addEventListener("keydown", (e) => {
+          if (e.key === "Tab" && !textarea.readOnly) {
+            e.preventDefault();
+            const start = textarea.selectionStart;
+            const end = textarea.selectionEnd;
+            textarea.value = textarea.value.slice(0, start) + "  " + textarea.value.slice(end);
+            textarea.selectionStart = textarea.selectionEnd = start + 2;
+            STATE.currentCode = textarea.value;
+          }
+        });
+      }
+
+      const stream = document.getElementById("lab-mentor-stream");
+      if (stream) stream.scrollTop = stream.scrollHeight;
+    }
+
+    // -------------------------------------------------------------------------
+    // PAGE 4: READINESS PORTFOLIO (Ring + 8-Axis Radar + 4x2 Grid + PRs & Viva)
+    // -------------------------------------------------------------------------
+    function renderPortfolio() {
+      const readiness = computeReadinessScore(
+        MOCK_DATA.readiness.competencies,
+        MOCK_DATA.readiness.completedTickets
+      );
+
+      // Sync Aarav's live readiness inside the Faculty Cohort table too
+      const aaravRow = MOCK_DATA.facultyCohort.find((s) => s.id === "stu-1");
+      if (aaravRow) {
+        aaravRow.readiness = readiness.index;
+        aaravRow.tickets = readiness.completedTickets;
+      }
+
+      // SVG Ring Math (radius = 68 -> circumference ≈ 427.26)
+      const r = 68;
+      const circ = 2 * Math.PI * r;
+      const offset = circ - (readiness.index / 100) * circ;
+      const latestPr = MOCK_DATA.readiness.verifiedPrs[0];
+
+      document.getElementById("view-portfolio").innerHTML = `
+        <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 space-y-8">
+          ${pageHeaderHtml({
+            title: "Engineering Readiness Portfolio",
+            subtitle: "Auditable competency scores computed strictly from your verified pull requests and test runs.",
+            actionHtml: `
+              <div class="group relative">
+                <button type="button" disabled class="cursor-not-allowed rounded-xl border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-slate-400 opacity-60">
+                  Export PDF
+                </button>
+                <span role="tooltip" class="pointer-events-none absolute right-0 top-full z-20 mt-2 w-48 rounded-lg border border-hairline-strong bg-elevated px-3 py-1.5 text-[11px] text-slate-200 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                  Available with FastAPI backend
+                </span>
+              </div>
+              <div class="group relative">
+                <button type="button" disabled class="cursor-not-allowed rounded-xl border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-slate-400 opacity-60">
+                  Export JSON
+                </button>
+                <span role="tooltip" class="pointer-events-none absolute right-0 top-full z-20 mt-2 w-48 rounded-lg border border-hairline-strong bg-elevated px-3 py-1.5 text-[11px] text-slate-200 opacity-0 shadow-xl transition-opacity group-hover:opacity-100">
+                  Available with FastAPI backend
+                </span>
+              </div>
+            `,
+          })}
+
+          <!-- Top 2-Column Balanced Grid: Readiness Ring + 8-Axis Radar -->
+          <section class="grid gap-6 lg:grid-cols-2">
+            <!-- Left: Readiness Ring -->
+            <div class="flex flex-col items-center justify-center rounded-2xl border border-hairline bg-surface p-7 text-center">
+              <p class="font-mono text-[11px] uppercase tracking-wider text-slate-400">Weighted Readiness Index</p>
+              <div class="relative my-6 flex items-center justify-center">
+                <svg class="h-44 w-44 -rotate-90" viewBox="0 0 168 168" aria-label="Readiness score ${readiness.index} out of 100">
+                  <circle cx="84" cy="84" r="${r}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="11" />
+                  <circle
+                    cx="84" cy="84" r="${r}" fill="none" stroke="var(--brand)" stroke-width="11"
+                    stroke-linecap="round"
+                    stroke-dasharray="${circ.toFixed(2)}"
+                    stroke-dashoffset="${offset.toFixed(2)}"
+                  />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span class="text-4xl font-semibold text-white">${readiness.index}</span>
+                  <span class="font-mono text-xs text-slate-400">/ 100</span>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-center gap-2">
+                <span class="rounded-full border border-brand/30 bg-brand/10 px-3 py-0.5 font-mono text-[11px] uppercase text-brand">
+                  ${readiness.confidence} confidence
+                </span>
+                <span class="rounded-full border border-hairline bg-app px-3 py-0.5 font-mono text-[11px] text-slate-300">
+                  Based on ${readiness.completedTickets} tickets
+                </span>
+              </div>
+              <p class="mt-4 max-w-sm text-xs leading-relaxed text-slate-400">
+                Formula: 20% Problem Solving + 20% Debugging + 15% Code Quality + 15% Testing + 10% System Design + 10% Git + 5% Security + 5% AI Fluency.
+              </p>
+            </div>
+
+            <!-- Right: Accurate SVG 8-Axis Competency Radar -->
+            <div class="flex flex-col justify-between rounded-2xl border border-hairline bg-surface p-7">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-sm font-semibold text-white">8-Axis Competency Radar</h2>
+                  <p class="text-xs text-slate-400">Plotted directly from the same competency scores below</p>
+                </div>
+                <span class="font-mono text-[11px] text-slate-400">0 — 100 scale</span>
+              </div>
+              <div class="mt-3">
+                ${buildRadarSvg(MOCK_DATA.readiness.competencies)}
+              </div>
+            </div>
+          </section>
+
+          <!-- Middle Section: Organized 4x2 Competency Breakdown Grid -->
+          <section>
+            <div class="mb-4 flex items-center justify-between">
+              <h2 class="text-base font-semibold text-white">Competency Breakdown</h2>
+              <span class="font-mono text-xs text-slate-400">8 Dimensions • Weights sum to 100%</span>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              ${MOCK_DATA.readiness.competencies
+                .map((c) => {
+                  const tone = c.score >= 82 ? "bg-brand" : c.score >= 75 ? "bg-info" : "bg-warn";
+                  return `
+                    <div class="rounded-2xl border border-hairline bg-surface p-4">
+                      <div class="flex items-start justify-between gap-2">
+                        <span class="text-xs font-medium text-slate-200">${c.label}</span>
+                        <span class="rounded bg-app px-1.5 py-0.5 font-mono text-[10px] text-brand">${c.delta}</span>
+                      </div>
+                      <div class="mt-3 flex items-baseline justify-between">
+                        <span class="font-mono text-2xl font-semibold text-white">${c.score}%</span>
+                        <span class="font-mono text-[10px] text-slate-500">wt ${Math.round(c.weight * 100)}%</span>
+                      </div>
+                      <div class="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-app" role="progressbar" aria-label="${c.label}" aria-valuenow="${c.score}" aria-valuemin="0" aria-valuemax="100">
+                        <div class="h-full rounded-full ${tone}" style="width:${c.score}%"></div>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>
+          </section>
+
+          <!-- Bottom 2-Column Split: Verified PRs + Viva Defense Prep -->
+          <section class="grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
+            <!-- Verified Pull Requests -->
+            <div class="space-y-4">
+              <h2 class="text-base font-semibold text-white">Verified Pull Requests (${MOCK_DATA.readiness.verifiedPrs.length})</h2>
+              ${MOCK_DATA.readiness.verifiedPrs
+                .map(
+                  (pr) => `
+                <article class="rounded-2xl border border-hairline bg-surface p-5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-mono text-xs font-semibold text-brand">${pr.id} • ${pr.ticketId}</span>
+                    <span class="rounded-full border border-brand/30 bg-brand/10 px-2.5 py-0.5 font-mono text-[10px] text-brand">
+                      ${pr.testsPassed}/${pr.testsTotal} tests passed
+                    </span>
+                  </div>
+                  <h3 class="mt-2 text-sm font-semibold text-white">${esc(pr.title)}</h3>
+                  <p class="mt-0.5 font-mono text-[11px] text-slate-400">Merged ${pr.mergedAt}</p>
+                  <pre class="thin-scroll mt-3 overflow-x-auto rounded-xl border border-hairline bg-app p-3.5 font-mono text-xs leading-relaxed">${pr.diff
+                    .map((line) => {
+                      const cls = line.startsWith("+")
+                        ? "text-brand"
+                        : line.startsWith("-")
+                        ? "text-danger"
+                        : "text-slate-400";
+                      return `<span class="block ${cls}">${esc(line)}</span>`;
+                    })
+                    .join("")}</pre>
+                </article>
+              `
+                )
+                .join("")}
+            </div>
+
+            <!-- Viva Defense Prep Card -->
+            <aside class="h-fit rounded-2xl border border-info/25 bg-surface p-6">
+              <div class="flex items-center justify-between">
+                <span class="rounded-full border border-info/30 bg-info/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-info">
+                  VIVA DEFENSE PREP
+                </span>
+                <span class="font-mono text-[11px] text-slate-400">${latestPr.id}</span>
+              </div>
+              <h2 class="mt-4 text-sm font-semibold leading-snug text-white">${esc(latestPr.vivaQuestion)}</h2>
+              <p class="mt-4 font-mono text-[10px] uppercase tracking-wider text-slate-400">Faculty Rubric Checklist</p>
+              <ul class="mt-2.5 space-y-2.5 text-xs leading-relaxed text-slate-300">
+                ${latestPr.vivaRubric
+                  .map(
+                    (pt) => `
+                  <li class="flex items-start gap-2.5">
+                    <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-brand"></span>
+                    <span>${esc(pt)}</span>
+                  </li>
+                `
+                  )
+                  .join("")}
+              </ul>
+            </aside>
+          </section>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // PAGE 5: MENTORS & SESSIONS (Segmented Switch + Weakest-Skill Ranking)
+    // -------------------------------------------------------------------------
+    function renderMentors() {
+      const ranked = rankMentorsByWeakestSkill(MOCK_DATA.mentors, MOCK_DATA.readiness.competencies);
+      const recommended = ranked.filter((m) => m.rankWeight === 2);
+
+      const filtered = ranked.filter((m) => {
+        const kindOk = STATE.mentorKindFilter === "all" || m.kind === STATE.mentorKindFilter;
+        const skillOk =
+          STATE.mentorSkillFilter === "all" || m.specialties.includes(STATE.mentorSkillFilter);
+        return kindOk && skillOk;
+      });
+
+      document.getElementById("view-mentors").innerHTML = `
+        <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 space-y-7">
+          ${pageHeaderHtml({
+            title: "Mentors & Sessions",
+            subtitle: "Ranked automatically by your lowest competencies so every session closes a real skill gap.",
+            actionHtml: `
+              <div role="tablist" aria-label="Mentors view mode" class="inline-flex rounded-xl border border-hairline bg-surface p-1">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="${STATE.mentorTab === "directory"}"
+                  onclick="setMentorTab('directory')"
+                  class="rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                    STATE.mentorTab === "directory" ? "bg-elevated text-white" : "text-slate-400 hover:text-white"
+                  }"
+                >
+                  Directory
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="${STATE.mentorTab === "sessions"}"
+                  onclick="setMentorTab('sessions')"
+                  class="rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                    STATE.mentorTab === "sessions" ? "bg-elevated text-white" : "text-slate-400 hover:text-white"
+                  }"
+                >
+                  My Sessions (${MOCK_DATA.bookings.length})
+                </button>
+              </div>
+            `,
+          })}
+
+          ${
+            STATE.mentorTab === "directory"
+              ? `
+              <!-- Highlighted Recommended Section -->
+              <section class="rounded-2xl border border-brand/30 bg-brand/[0.05] p-5">
+                <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                  <div>
+                    <p class="font-mono text-[11px] font-semibold uppercase tracking-wider text-brand">Recommended for You</p>
+                    <p class="mt-1 text-sm font-medium text-white">
+                      ${recommended[0] ? esc(recommended[0].matchReason) : "Matched to your active sprint competencies"}
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    ${recommended
+                      .map(
+                        (m) => `
+                      <button
+                        type="button"
+                        onclick="openBookingModal('${m.id}')"
+                        class="rounded-xl border border-brand/35 bg-app px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-brand hover:text-app"
+                      >
+                        Book ${esc(m.name)} →
+                      </button>
+                    `
+                      )
+                      .join("")}
+                  </div>
+                </div>
+              </section>
+
+              <!-- Filter Bar -->
+              <section class="flex flex-wrap items-center justify-between gap-3">
+                <div class="inline-flex rounded-xl border border-hairline bg-surface p-1">
+                  ${[
+                    { id: "all", label: "All Mentors" },
+                    { id: "ai", label: "AI Mentors" },
+                    { id: "human", label: "Human Alumni" },
+                  ]
+                    .map(
+                      (f) => `
+                    <button
+                      type="button"
+                      onclick="setMentorKindFilter('${f.id}')"
+                      class="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                        STATE.mentorKindFilter === f.id ? "bg-brand text-app font-semibold" : "text-slate-400 hover:text-white"
+                      }"
+                    >
+                      ${f.label}
+                    </button>
+                  `
+                    )
+                    .join("")}
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <label for="mentor-skill-select" class="font-mono text-[11px] text-slate-400">Skill:</label>
+                  <select
+                    id="mentor-skill-select"
+                    onchange="setMentorSkillFilter(this.value)"
+                    class="rounded-xl border border-hairline bg-surface px-3 py-1.5 text-xs text-white focus:border-brand focus:outline-none"
+                  >
+                    <option value="all" ${STATE.mentorSkillFilter === "all" ? "selected" : ""}>All Competencies</option>
+                    ${MOCK_DATA.readiness.competencies
+                      .map(
+                        (c) =>
+                          `<option value="${c.key}" ${STATE.mentorSkillFilter === c.key ? "selected" : ""}>${c.label}</option>`
+                      )
+                      .join("")}
+                  </select>
+                </div>
+              </section>
+
+              <!-- 3-Column Mentor Cards -->
+              <section class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                ${
+                  filtered.length === 0
+                    ? `<div class="col-span-full rounded-2xl border border-dashed border-hairline py-12 text-center text-sm text-slate-400">No mentors match this filter.</div>`
+                    : filtered
+                        .map((m) => {
+                          const isAi = m.kind === "ai";
+                          return `
+                            <article class="flex flex-col justify-between rounded-2xl border ${
+                              m.rankWeight === 2 ? "border-brand/35" : "border-hairline"
+                            } bg-surface p-5">
+                              <div>
+                                <div class="flex items-start justify-between gap-2">
+                                  <div>
+                                    <h3 class="text-sm font-semibold text-white">${esc(m.name)}</h3>
+                                    <p class="mt-0.5 text-xs text-slate-400">${esc(m.role)} • ${esc(m.org)}</p>
+                                  </div>
+                                  <span class="shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                                    isAi
+                                      ? "border-info/35 bg-info/10 text-info"
+                                      : "border-brand/35 bg-brand/10 text-brand"
+                                  }">
+                                    ${isAi ? "AI Mentor" : "Human Alumni"}
+                                  </span>
+                                </div>
+
+                                ${
+                                  m.matchReason
+                                    ? `<p class="mt-3 rounded-lg border border-brand/20 bg-brand/10 px-2.5 py-1.5 font-mono text-[11px] text-brand">${esc(m.matchReason)}</p>`
+                                    : ""
+                                }
+
+                                <p class="mt-3 text-xs leading-relaxed text-slate-300">${esc(m.bio)}</p>
+
+                                <div class="mt-4 flex flex-wrap items-center gap-1.5">
+                                  ${m.specialties
+                                    .map(
+                                      (k) =>
+                                        `<span class="rounded-md border border-hairline bg-app px-2 py-0.5 font-mono text-[10px] text-slate-300">${competencyLabel(k)}</span>`
+                                    )
+                                    .join("")}
+                                  <span class="ml-auto font-mono text-[11px] text-warn">★ ${m.rating.toFixed(1)}</span>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onclick="openBookingModal('${m.id}')"
+                                class="mt-5 w-full rounded-xl bg-elevated px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand hover:text-app"
+                              >
+                                Book Session
+                              </button>
+                            </article>
+                          `;
+                        })
+                        .join("")
+                }
+              </section>
+            `
+              : `
+              <!-- My Sessions View -->
+              <section class="grid gap-4 md:grid-cols-2">
+                ${MOCK_DATA.bookings
+                  .map((bk) => {
+                    const isAi = bk.mentorKind === "ai";
+                    return `
+                      <article class="rounded-2xl border border-hairline bg-surface p-5">
+                        <div class="flex items-center justify-between gap-2">
+                          <h3 class="text-sm font-semibold text-white">${esc(bk.mentorName)}</h3>
+                          <span class="rounded-full border px-2.5 py-0.5 font-mono text-[10px] ${
+                            isAi ? "border-info/35 bg-info/10 text-info" : "border-brand/35 bg-brand/10 text-brand"
+                          }">
+                            ${isAi ? "AI Mentor" : "Human Alumni"}
+                          </span>
+                        </div>
+                        <p class="mt-1.5 font-mono text-xs text-brand">${esc(bk.slot)}</p>
+                        <p class="mt-3 rounded-xl border border-hairline bg-app/70 p-3 text-xs leading-relaxed text-slate-300">
+                          <span class="font-mono text-[10px] uppercase text-slate-500 block mb-1">Session Goal</span>
+                          ${esc(bk.goalNote)}
+                        </p>
+                      </article>
+                    `;
+                  })
+                  .join("")}
+              </section>
+            `
+          }
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // PAGE 6: COMMUNITY BOARD (Track Tabs + Modal Form + Expandable Replies)
+    // -------------------------------------------------------------------------
+    function renderCommunity() {
+      const tracks = ["All", "Backend", "Frontend", "Systems", "Testing"];
+      const posts = MOCK_DATA.communityPosts.filter(
+        (p) => STATE.communityTrack === "All" || p.track === STATE.communityTrack
+      );
+
+      document.getElementById("view-community").innerHTML = `
+        <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 space-y-6">
+          ${pageHeaderHtml({
+            title: "Engineering Community",
+            subtitle: "Discuss acceptance criteria, edge-case testing, and architecture trade-offs per track.",
+            actionHtml: `
+              <button type="button" onclick="openNewPostModal()" class="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-app transition-colors hover:bg-brand-hover">
+                + New Question
+              </button>
+            `,
+          })}
+
+          <!-- Track Filter Tabs -->
+          <div class="inline-flex flex-wrap rounded-xl border border-hairline bg-surface p-1">
+            ${tracks
+              .map(
+                (t) => `
+              <button
+                type="button"
+                onclick="setCommunityTrack('${t}')"
+                class="rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  STATE.communityTrack === t ? "bg-elevated text-white" : "text-slate-400 hover:text-white"
+                }"
+              >
+                ${t}
+              </button>
+            `
+              )
+              .join("")}
+          </div>
+
+          <!-- Discussion Cards -->
+          <div class="space-y-4">
+            ${
+              posts.length === 0
+                ? `<div class="rounded-2xl border border-dashed border-hairline py-12 text-center text-sm text-slate-400">No discussions in ${STATE.communityTrack} yet.</div>`
+                : posts
+                    .map((post) => {
+                      const expanded = Boolean(STATE.expandedPostIds[post.id]);
+                      return `
+                        <article class="rounded-2xl border border-hairline bg-surface p-5">
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                              <span class="rounded-md border border-info/30 bg-info/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-info">${post.track}</span>
+                              <span class="text-xs font-medium text-slate-300">${esc(post.author)}</span>
+                            </div>
+                            <span class="font-mono text-[11px] text-slate-500">${post.timestamp}</span>
+                          </div>
+
+                          <h2 class="mt-3 text-base font-semibold text-white">${esc(post.title)}</h2>
+                          <p class="mt-1.5 text-sm leading-relaxed text-slate-300">${esc(post.body)}</p>
+
+                          <div class="mt-4 flex items-center justify-between border-t border-hairline pt-3">
+                            <button
+                              type="button"
+                              onclick="togglePostReplies('${post.id}')"
+                              class="font-mono text-xs text-brand hover:underline"
+                            >
+                              ${expanded ? "Hide" : "Show"} replies (${post.replies.length})
+                            </button>
+                          </div>
+
+                          ${
+                            expanded
+                              ? `<div class="mt-4 space-y-3 border-t border-hairline pt-4">
+                                  ${
+                                    post.replies.length === 0
+                                      ? `<p class="text-xs text-slate-500">No replies yet. Be the first to share your take.</p>`
+                                      : post.replies
+                                          .map(
+                                            (r) => `
+                                          <div class="rounded-xl border border-hairline bg-app/70 p-3.5">
+                                            <div class="flex items-center justify-between text-xs">
+                                              <span class="font-semibold text-white">${esc(r.author)} <span class="font-mono text-[10px] font-normal text-slate-400">• ${esc(r.role)}</span></span>
+                                              <span class="font-mono text-[10px] text-slate-500">${r.timestamp}</span>
+                                            </div>
+                                            <p class="mt-1.5 text-xs leading-relaxed text-slate-300">${esc(r.body)}</p>
+                                          </div>
+                                        `
+                                          )
+                                          .join("")
+                                  }
+                                  <form onsubmit="handleQuickReply(event, '${post.id}')" class="flex gap-2 pt-1">
+                                    <label for="reply-${post.id}" class="sr-only">Write a reply</label>
+                                    <input
+                                      id="reply-${post.id}"
+                                      type="text"
+                                      placeholder="Add a helpful reply..."
+                                      class="w-full rounded-xl border border-hairline bg-app px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-brand focus:outline-none"
+                                    />
+                                    <button type="submit" class="shrink-0 rounded-xl bg-elevated px-4 py-2 text-xs font-semibold text-white hover:bg-brand hover:text-app transition-colors">
+                                      Reply
+                                    </button>
+                                  </form>
+                                </div>`
+                              : ""
+                          }
+                        </article>
+                      `;
+                    })
+                    .join("")
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // PAGE 7: FACULTY COHORT VIEW (3 KPI Cards + Cohort Table + Skill Gap Bars)
+    // -------------------------------------------------------------------------
+    function renderFaculty() {
+      const students = MOCK_DATA.facultyCohort;
+      const avgReadiness = Math.round(
+        students.reduce((sum, s) => sum + s.readiness, 0) / students.length
+      );
+      const totalShipped = students.reduce((sum, s) => sum + s.tickets, 0);
+
+      // Tally weakest skills across the cohort
+      const gapCounts = {};
+      for (const stu of students) {
+        gapCounts[stu.weakestLabel] = (gapCounts[stu.weakestLabel] || 0) + 1;
+      }
+      const gapEntries = Object.entries(gapCounts).sort((a, b) => b[1] - a[1]);
+      const topGap = gapEntries[0] ? gapEntries[0][0] : "None";
+
+      document.getElementById("view-faculty").innerHTML = `
+        <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 space-y-7">
+          ${pageHeaderHtml({
+            title: "Faculty Cohort Overview",
+            subtitle: `Batch ${MOCK_DATA.learner.cohort} — monitor verified ticket throughput and class-wide skill gaps.`,
+            actionHtml: `<span class="rounded-full border border-hairline bg-surface px-3 py-1.5 font-mono text-xs text-slate-300">${students.length} Active Students</span>`,
+          })}
+
+          <!-- Top 3 Summary Stat Cards -->
+          <section class="grid gap-4 sm:grid-cols-3">
+            <div class="rounded-2xl border border-hairline bg-surface p-5">
+              <p class="font-mono text-[11px] text-slate-400">COHORT AVG READINESS</p>
+              <p class="mt-2 text-3xl font-semibold text-brand">${avgReadiness}<span class="text-sm font-normal text-slate-400"> / 100</span></p>
+            </div>
+            <div class="rounded-2xl border border-hairline bg-surface p-5">
+              <p class="font-mono text-[11px] text-slate-400">TOTAL TICKETS SHIPPED</p>
+              <p class="mt-2 text-3xl font-semibold text-white">${totalShipped}</p>
+            </div>
+            <div class="rounded-2xl border border-hairline bg-surface p-5">
+              <p class="font-mono text-[11px] text-slate-400">TOP COHORT SKILL GAP</p>
+              <p class="mt-2 text-2xl font-semibold text-warn">${esc(topGap)}</p>
+            </div>
+          </section>
+
+          <!-- Bottom 2-Column Split: 2/3 Cohort Table + 1/3 Weakest Skill Bars -->
+          <section class="grid gap-6 lg:grid-cols-3">
+            <div class="rounded-2xl border border-hairline bg-surface p-5 lg:col-span-2">
+              <h2 class="mb-4 text-sm font-semibold text-white">Cohort Progress Table</h2>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="border-b border-hairline font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                      <th class="pb-3 font-medium">Student</th>
+                      <th class="pb-3 font-medium">Roll No</th>
+                      <th class="pb-3 font-medium">Tickets</th>
+                      <th class="pb-3 font-medium">Readiness</th>
+                      <th class="pb-3 font-medium">Weakest Skill</th>
+                      <th class="pb-3 font-medium text-right">Last Active</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-white/[0.06]">
+                    ${students
+                      .map((s) => {
+                        const scoreTone =
+                          s.readiness >= 80
+                            ? "border-brand/30 bg-brand/10 text-brand"
+                            : s.readiness >= 75
+                            ? "border-info/30 bg-info/10 text-info"
+                            : "border-warn/30 bg-warn/10 text-warn";
+                        return `
+                          <tr>
+                            <td class="py-3.5 font-medium text-white">${esc(s.name)}</td>
+                            <td class="py-3.5 font-mono text-slate-400">${s.rollNo}</td>
+                            <td class="py-3.5 font-mono text-slate-200">${s.tickets}</td>
+                            <td class="py-3.5">
+                              <span class="rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${scoreTone}">${s.readiness}%</span>
+                            </td>
+                            <td class="py-3.5">
+                              <span class="rounded-md border border-hairline bg-app px-2 py-0.5 font-mono text-[11px] text-slate-300">${esc(s.weakestLabel)}</span>
+                            </td>
+                            <td class="py-3.5 text-right font-mono text-[11px] text-slate-400">${s.lastActive}</td>
+                          </tr>
+                        `;
+                      })
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="rounded-2xl border border-hairline bg-surface p-5">
+              <h2 class="mb-1 text-sm font-semibold text-white">Weakest Skills Distribution</h2>
+              <p class="mb-5 text-xs text-slate-400">Students needing targeted lab drills</p>
+              <div class="space-y-4">
+                ${gapEntries
+                  .map(([skill, count]) => {
+                    const pct = Math.round((count / students.length) * 100);
+                    return `
+                      <div>
+                        <div class="mb-1.5 flex items-center justify-between text-xs">
+                          <span class="text-slate-200">${esc(skill)}</span>
+                          <span class="font-mono text-slate-400">${count} student${count > 1 ? "s" : ""} (${pct}%)</span>
+                        </div>
+                        <div class="h-2 w-full overflow-hidden rounded-full bg-app">
+                          <div class="h-full rounded-full bg-warn" style="width:${pct}%"></div>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       BLOCK 5: EVENTS, MODALS, DRAWER & ROUTER
+       ========================================================================= */
+
+    function navigate(route) {
+      const validRoutes = ["home", "sprint", "lab", "portfolio", "mentors", "community", "faculty"];
+      if (!validRoutes.includes(route)) route = "home";
+      STATE.route = route;
+
+      // Toggle between Marketing floating navbar and App Workspace top bar
+      const isMarketing = route === "home";
+      document.getElementById("marketing-navbar").classList.toggle("hidden", !isMarketing);
+      document.getElementById("app-navbar").classList.toggle("hidden", isMarketing);
+
+      // Highlight active app tab
+      document.querySelectorAll(".app-tab").forEach((btn) => {
+        const active = btn.dataset.route === route;
+        btn.className =
+          "app-tab shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors " +
+          (active ? "bg-elevated text-white" : "text-slate-400 hover:bg-white/[0.04] hover:text-white");
+        btn.setAttribute("aria-current", active ? "page" : "false");
+      });
+
+      // Switch visible route container
+      document.querySelectorAll(".page-view").forEach((el) => el.classList.add("hidden"));
+      document.getElementById(`view-${route}`).classList.remove("hidden");
+
+      // Render active route fresh from MOCK_DATA + STATE
+      if (route === "home") renderMarketing();
+      if (route === "sprint") renderSprintBoard();
+      if (route === "lab") renderSimulationLab();
+      if (route === "portfolio") renderPortfolio();
+      if (route === "mentors") renderMentors();
+      if (route === "community") renderCommunity();
+      if (route === "faculty") renderFaculty();
+
+      if (window.location.hash !== `#${route}`) {
+        history.replaceState(null, "", `#${route}`);
+      }
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+
+    // --- Marketing handlers ---
+    function setHowTab(idx) {
+      STATE.howTabIndex = idx;
+      renderMarketing();
+    }
+
+    function toggleFaq(idx) {
+      STATE.openFaqIndex = STATE.openFaqIndex === idx ? -1 : idx;
+      renderMarketing();
+    }
+
+    function handleNewsletterSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById("newsletter-email");
+      const val = input.value.trim();
+      if (!val || !val.includes("@") || !val.includes(".")) {
+        showToast("Please enter a valid email address.", "danger");
+        return;
+      }
+      STATE.newsletterStatus = `✓ Subscribed ${val} to DevSim release updates (mock).`;
+      renderMarketing();
+      showToast("Subscribed to DevSim updates!");
+    }
+
+    // --- Sprint Board Slide-Over Drawer ---
+    function openTicketDrawer(ticketId) {
+      const t = MOCK_DATA.tickets.find((item) => item.id === ticketId);
+      if (!t) return;
+      STATE.drawerTicketId = ticketId;
+
+      const panel = document.getElementById("ticket-drawer-panel");
+      panel.innerHTML = `
+        <div class="flex items-start justify-between gap-4 border-b border-hairline pb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs font-semibold text-brand">${t.id}</span>
+              ${priorityBadge(t.priority)}
+            </div>
+            <h2 id="drawer-ticket-title" class="mt-2 text-base font-semibold text-white">${esc(t.title)}</h2>
+          </div>
+          <button
+            type="button"
+            onclick="closeTicketDrawer()"
+            aria-label="Close ticket drawer"
+            class="rounded-lg p-1.5 text-slate-400 hover:bg-elevated hover:text-white"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="mt-5 space-y-5 flex-1">
+          <div>
+            <label for="drawer-status-select" class="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-slate-400">
+              Workflow Column
+            </label>
+            <select
+              id="drawer-status-select"
+              onchange="updateTicketStatus('${t.id}', this.value)"
+              class="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-xs text-white focus:border-brand focus:outline-none"
+            >
+              <option value="ready" ${t.status === "ready" ? "selected" : ""}>Ready</option>
+              <option value="in_investigation" ${t.status === "in_investigation" ? "selected" : ""}>In Investigation</option>
+              <option value="code_review" ${t.status === "code_review" ? "selected" : ""}>Code Review</option>
+              <option value="shipped" ${t.status === "shipped" ? "selected" : ""}>Shipped</option>
+            </select>
+          </div>
+
+          <div class="rounded-xl border border-warn/25 bg-warn/[0.06] p-4">
+            <p class="font-mono text-[10px] uppercase tracking-wider text-warn">Incident Diagnosis</p>
+            <p class="mt-1.5 text-xs leading-relaxed text-slate-200">${esc(t.diagnosis)}</p>
+          </div>
+
+          <div>
+            <p class="mb-2.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">Acceptance Criteria</p>
+            <ul class="space-y-2 text-xs text-slate-300">
+              ${t.acceptanceCriteria
+                .map(
+                  (c) => `
+                <li class="flex items-start gap-2.5 rounded-xl border border-hairline bg-app/60 p-3">
+                  <span class="mt-0.5 text-brand">✓</span>
+                  <span>${esc(c)}</span>
+                </li>
+              `
+                )
+                .join("")}
+            </ul>
+          </div>
+        </div>
+
+        <div class="mt-6 border-t border-hairline pt-4">
+          ${
+            t.id === "TICKET-842"
+              ? `<button
+                  type="button"
+                  onclick="closeTicketDrawer(); navigate('lab');"
+                  class="w-full rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-app transition-colors hover:bg-brand-hover"
+                >
+                  Open in Simulation Lab →
+                </button>`
+              : `<p class="rounded-xl border border-hairline bg-app/60 p-3 text-center text-xs text-slate-400">
+                  Interactive Lab files are seeded for <span class="font-mono text-white">TICKET-842</span>.
+                </p>`
+          }
+        </div>
+      `;
+
+      const backdrop = document.getElementById("ticket-drawer-backdrop");
+      backdrop.classList.remove("hidden");
+      backdrop.classList.add("flex");
+    }
+
+    function closeTicketDrawer() {
+      STATE.drawerTicketId = null;
+      const backdrop = document.getElementById("ticket-drawer-backdrop");
+      backdrop.classList.add("hidden");
+      backdrop.classList.remove("flex");
+    }
+
+    function updateTicketStatus(ticketId, status) {
+      const t = MOCK_DATA.tickets.find((item) => item.id === ticketId);
+      if (!t) return;
+      t.status = status;
+      renderSprintBoard();
+      showToast(`Moved ${ticketId} to ${status.replace("_", " ")}`);
+    }
+
+    // --- Simulation Lab handlers ---
+    function selectLabFile(path) {
+      STATE.activeFile = path;
+      renderSimulationLab();
+    }
+
+    function setLabBottomTab(tab) {
+      STATE.bottomTab = tab;
+      renderSimulationLab();
+    }
+
+    function handleRunTests() {
+      STATE.testRun = runSimulatedTests(STATE.currentCode);
+      renderSimulationLab();
+      showToast(
+        STATE.testRun.failedCount === 0
+          ? "All 4 tests passed! Submit PR is now unlocked."
+          : `${STATE.testRun.passedCount}/4 tests passed. Check Test Results.`,
+        STATE.testRun.failedCount === 0 ? "brand" : "danger"
+      );
+    }
+
+    function handleSaveLabCode() {
+      STATE.savedCode = STATE.currentCode;
+      showToast("Saved src/orders.js buffer locally.");
+    }
+
+    function handleResetCode() {
+      STATE.activeFile = "src/orders.js";
+      STATE.currentCode = INITIAL_ORDERS_CODE;
+      STATE.testRun = runSimulatedTests(STATE.currentCode);
+      renderSimulationLab();
+      showToast("Reset src/orders.js to initial buggy code.");
+    }
+
+    function toggleHintsDrawer() {
+      STATE.hintsOpen = !STATE.hintsOpen;
+      renderSimulationLab();
+    }
+
+    function revealLabHint(idx) {
+      if (idx === STATE.revealedHints) {
+        STATE.revealedHints += 1;
+        renderSimulationLab();
+      }
+    }
+
+    function handleLabMentorSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById("lab-mentor-input");
+      const text = input.value.trim();
+      if (!text) return;
+      STATE.mentorChat.push({ sender: "learner", text });
+      STATE.mentorChat.push({ sender: "mentor", text: getSocraticResponse(text) });
+      renderSimulationLab();
+    }
+
+    function openCreatePrModal() {
+      if (!STATE.testRun || STATE.testRun.failedCount > 0 || STATE.prSubmitted) return;
+      openModal(
+        "Create Pull Request — TICKET-842",
+        `
+          <form onsubmit="handleConfirmPr(event)" class="space-y-4">
+            <div>
+              <label for="pr-title-input" class="mb-1.5 block text-xs font-medium text-slate-300">PR Title</label>
+              <input
+                id="pr-title-input"
+                type="text"
+                value="fix(orders): clamp page < 1 and correct 1-indexed pagination offset"
+                class="w-full rounded-xl border border-hairline bg-app px-3.5 py-2.5 text-xs text-white focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div>
+              <label for="pr-summary-input" class="mb-1.5 block text-xs font-medium text-slate-300">Root Cause &amp; Fix Summary</label>
+              <textarea
+                id="pr-summary-input"
+                rows="3"
+                class="w-full rounded-xl border border-hairline bg-app p-3 text-xs text-white focus:border-brand focus:outline-none"
+              >Clamped invalid page inputs with Math.max(1, page) and shifted offset to (safePage - 1) * pageSize. Verified all 4 deterministic pagination tests pass.</textarea>
+            </div>
+            <div class="rounded-xl border border-brand/25 bg-brand/[0.06] px-3.5 py-2.5 font-mono text-[11px] text-brand">
+              ✓ 4/4 simulated tests passing • Ready to merge into main
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="rounded-xl border border-hairline bg-elevated px-4 py-2 text-xs text-slate-300">Cancel</button>
+              <button type="submit" class="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-app hover:bg-brand-hover">Merge Verified PR</button>
+            </div>
+          </form>
+        `
+      );
+    }
+
+    function handleConfirmPr(e) {
+      e.preventDefault();
+      const title = document.getElementById("pr-title-input").value.trim() || "fix(orders): fix pagination offset";
+      STATE.prSubmitted = true;
+
+      // Move TICKET-842 to Shipped
+      const t = MOCK_DATA.tickets.find((x) => x.id === "TICKET-842");
+      if (t) {
+        t.status = "shipped";
+        t.failingTestCount = 0;
+      }
+
+      // Update Portfolio live: +1 completed ticket, Debugging +5, Testing +6, new Verified PR
+      MOCK_DATA.readiness.completedTickets += 1;
+      const dbg = MOCK_DATA.readiness.competencies.find((c) => c.key === "debugging");
+      const tst = MOCK_DATA.readiness.competencies.find((c) => c.key === "testing");
+      if (dbg) { dbg.score = Math.min(100, dbg.score + 5); dbg.delta = "+10"; }
+      if (tst) { tst.score = Math.min(100, tst.score + 6); tst.delta = "+9"; }
+
+      MOCK_DATA.readiness.verifiedPrs.unshift({
+        id: "PR-419",
+        ticketId: "TICKET-842",
+        title,
+        mergedAt: "Nov 25, 2026",
+        testsPassed: 4,
+        testsTotal: 4,
+        diff: [
+          "  function paginateOrders(orders, page, pageSize) {",
+          "-   const offset = page * pageSize;",
+          "+   const safePage = Math.max(1, page);",
+          "+   const offset = (safePage - 1) * pageSize;",
+          "    return orders.slice(offset, offset + pageSize);",
+          "  }",
+        ],
+        vivaQuestion:
+          "Why did page = 0 pass on the original buggy code, and why is clamping safer than allowing a negative offset into slice()?",
+        vivaRubric: [
+          "Explain that 0 * pageSize accidentally equaled 0 on the buggy formula",
+          "Note that (0 - 1) * pageSize produces a negative index which Array.slice() counts from the array tail",
+          "Justify clamping via Math.max(1, page) as an explicit boundary invariant",
+        ],
+        isDemoData: true,
+      });
+
+      closeModal();
+      showToast("PR-419 merged! Readiness Portfolio updated live.");
+      navigate("portfolio");
+    }
+
+    // --- Mentors & Booking Modal handlers ---
+    function setMentorTab(tab) {
+      STATE.mentorTab = tab;
+      renderMentors();
+    }
+
+    function setMentorKindFilter(kind) {
+      STATE.mentorKindFilter = kind;
+      renderMentors();
+    }
+
+    function setMentorSkillFilter(skill) {
+      STATE.mentorSkillFilter = skill;
+      renderMentors();
+    }
+
+    function openBookingModal(mentorId) {
+      const m = MOCK_DATA.mentors.find((x) => x.id === mentorId);
+      if (!m) return;
+
+      openModal(
+        `Book Session — ${esc(m.name)}`,
+        `
+          <form onsubmit="handleConfirmBooking(event, '${m.id}')" class="space-y-4">
+            <p class="text-xs text-slate-400">${esc(m.role)} • ${esc(m.org)}</p>
+            <div>
+              <label for="booking-slot-select" class="mb-1.5 block text-xs font-medium text-slate-300">Available Slot</label>
+              <select id="booking-slot-select" class="w-full rounded-xl border border-hairline bg-app px-3 py-2.5 text-xs text-white focus:border-brand focus:outline-none">
+                ${m.slots.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label for="booking-goal-input" class="mb-1.5 block text-xs font-medium text-slate-300">Session Goal Note</label>
+              <textarea
+                id="booking-goal-input"
+                rows="3"
+                placeholder="Describe the ticket or concept you want to review..."
+                class="w-full rounded-xl border border-hairline bg-app p-3 text-xs text-white placeholder:text-slate-500 focus:border-brand focus:outline-none"
+              ></textarea>
+              <p id="booking-error" role="alert" class="mt-1.5 hidden text-xs text-danger"></p>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="rounded-xl border border-hairline bg-elevated px-4 py-2 text-xs text-slate-300">Cancel</button>
+              <button type="submit" class="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-app hover:bg-brand-hover">Confirm Booking</button>
+            </div>
+          </form>
+        `
+      );
+    }
+
+    function handleConfirmBooking(e, mentorId) {
+      e.preventDefault();
+      const slot = document.getElementById("booking-slot-select").value;
+      const goal = document.getElementById("booking-goal-input").value.trim();
+      const errEl = document.getElementById("booking-error");
+
+      if (goal.length < 8) {
+        errEl.textContent = "Please write a brief goal note (at least 8 characters).";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      const m = MOCK_DATA.mentors.find((x) => x.id === mentorId);
+      if (!m) return;
+
+      MOCK_DATA.bookings.unshift({
+        id: `bk-${100 + MOCK_DATA.bookings.length + 1}`,
+        mentorId: m.id,
+        mentorName: m.name,
+        mentorKind: m.kind,
+        slot,
+        goalNote: goal,
+        status: "upcoming",
+        isDemoData: true,
+      });
+
+      closeModal();
+      STATE.mentorTab = "sessions";
+      renderMentors();
+      showToast(`Booked ${m.name} for ${slot}`);
+    }
+
+    // --- Community handlers ---
+    function setCommunityTrack(track) {
+      STATE.communityTrack = track;
+      renderCommunity();
+    }
+
+    function togglePostReplies(postId) {
+      STATE.expandedPostIds[postId] = !STATE.expandedPostIds[postId];
+      renderCommunity();
+    }
+
+    function handleQuickReply(e, postId) {
+      e.preventDefault();
+      const input = document.getElementById(`reply-${postId}`);
+      const body = input.value.trim();
+      if (!body) return;
+
+      const post = MOCK_DATA.communityPosts.find((p) => p.id === postId);
+      if (!post) return;
+      post.replies.push({
+        id: `rep-${Date.now()}`,
+        author: MOCK_DATA.learner.name,
+        role: "Student",
+        body,
+        timestamp: "Just now",
+        isDemoData: true,
+      });
+      renderCommunity();
+      showToast("Reply posted.");
+    }
+
+    function openNewPostModal() {
+      openModal(
+        "Ask the Community",
+        `
+          <form onsubmit="handleCreatePost(event)" class="space-y-4">
+            <div>
+              <label for="post-track-select" class="mb-1.5 block text-xs font-medium text-slate-300">Track</label>
+              <select id="post-track-select" class="w-full rounded-xl border border-hairline bg-app px-3 py-2 text-xs text-white focus:border-brand focus:outline-none">
+                <option value="Backend">Backend</option>
+                <option value="Frontend">Frontend</option>
+                <option value="Systems">Systems</option>
+                <option value="Testing">Testing</option>
+              </select>
+            </div>
+            <div>
+              <label for="post-title-input" class="mb-1.5 block text-xs font-medium text-slate-300">Question Title</label>
+              <input id="post-title-input" type="text" placeholder="Keep it specific..." class="w-full rounded-xl border border-hairline bg-app px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-brand focus:outline-none" />
+            </div>
+            <div>
+              <label for="post-body-input" class="mb-1.5 block text-xs font-medium text-slate-300">Context</label>
+              <textarea id="post-body-input" rows="3" placeholder="Share what you tried so far..." class="w-full rounded-xl border border-hairline bg-app p-3 text-xs text-white placeholder:text-slate-500 focus:border-brand focus:outline-none"></textarea>
+              <p id="post-error" role="alert" class="mt-1.5 hidden text-xs text-danger"></p>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="closeModal()" class="rounded-xl border border-hairline bg-elevated px-4 py-2 text-xs text-slate-300">Cancel</button>
+              <button type="submit" class="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-app hover:bg-brand-hover">Post Question</button>
+            </div>
+          </form>
+        `
+      );
+    }
+
+    function handleCreatePost(e) {
+      e.preventDefault();
+      const track = document.getElementById("post-track-select").value;
+      const title = document.getElementById("post-title-input").value.trim();
+      const body = document.getElementById("post-body-input").value.trim();
+      const errEl = document.getElementById("post-error");
+
+      if (title.length < 6 || body.length < 10) {
+        errEl.textContent = "Please add a clear title (6+ chars) and context (10+ chars).";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      const id = `post-${MOCK_DATA.communityPosts.length + 1}`;
+      MOCK_DATA.communityPosts.unshift({
+        id,
+        track,
+        title,
+        body,
+        author: MOCK_DATA.learner.name,
+        timestamp: "Just now",
+        replies: [],
+        isDemoData: true,
+      });
+      STATE.communityTrack = "All";
+      STATE.expandedPostIds[id] = true;
+      closeModal();
+      renderCommunity();
+      showToast("Question posted to Community.");
+    }
+
+    // --- Global Keyboard Shortcuts (Ctrl+R, Ctrl+S, Escape) ---
+    window.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && STATE.route === "lab") {
+        const key = e.key.toLowerCase();
+        if (key === "r") {
+          e.preventDefault();
+          handleRunTests();
+        } else if (key === "s") {
+          e.preventDefault();
+          handleSaveLabCode();
+        }
+      }
+      if (e.key === "Escape") {
+        closeTicketDrawer();
+        closeModal();
+      }
+    });
+
+    // --- Boot App ---
+    STATE.testRun = runSimulatedTests(STATE.currentCode);
+    const initialRoute = window.location.hash.replace("#", "") || "home";
+    navigate(initialRoute);
+  </script>
+</body>
+</html>

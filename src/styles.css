@@ -1,0 +1,267 @@
+/* DevSim RGB design tokens & custom 3D/tactile desk styles */
+:root {
+  --brand-rgb: 1 189 124;
+  --brand-hover-rgb: 1 163 107;
+  --brand-ink-rgb: 4 120 87;
+  --info-rgb: 56 189 248;
+  --danger-rgb: 248 113 113;
+  --warn-rgb: 251 191 36;
+  --bg-app-rgb: 11 18 32;
+  --surface-rgb: 17 26 46;
+  --elevated-rgb: 22 33 56;
+  --bg-light: #ffffff;
+  --bg-light-subtle: #f5f5f4;
+  --border-light: #e4e4e7;
+  --ink-light: #111827;
+  --ink-light-muted: #52525b;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--brand-rgb));
+  outline-offset: 2px;
+}
+
+/* DevSim Hero Mesh (Zone A Dark Obsidian) */
+.hero-mesh {
+  background-color: rgb(var(--bg-app-rgb));
+  background-image:
+    radial-gradient(at 20% 18%, rgba(1, 189, 124, 0.22) 0px, transparent 50%),
+    radial-gradient(at 82% 16%, rgba(56, 189, 248, 0.16) 0px, transparent 48%),
+    radial-gradient(at 50% 88%, rgba(1, 189, 124, 0.1) 0px, transparent 52%);
+  background-size: 135% 135%;
+  animation: meshDrift 16s ease-in-out infinite alternate;
+}
+
+@keyframes meshDrift {
+  0% { background-position: 0% 25%; }
+  100% { background-position: 100% 75%; }
+}
+
+/* 3D Circular Ring Geometry */
+.ring-viewport {
+  width: 100%;
+  max-width: 980px;
+  height: 360px;
+  perspective: 1450px;
+  perspective-origin: 50% 42%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  user-select: none;
+}
+
+.ring-viewport:active {
+  cursor: grabbing;
+}
+
+.ring-stage {
+  position: relative;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.ring-card {
+  position: absolute;
+  left: -34px;
+  top: -48px;
+  width: 68px;
+  height: 96px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  background: rgb(var(--surface-rgb));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  backface-visibility: visible;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ring-card:hover {
+  border-color: rgb(var(--brand-rgb));
+  box-shadow: 0 14px 32px rgba(1, 189, 124, 0.25);
+}
+
+.ring-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* Minimalist Index Table Layout */
+.projects-grid {
+  display: grid;
+  grid-template-columns: 48px 72px minmax(200px, 1fr) minmax(130px, 19%) 135px;
+  align-items: center;
+  gap: 12px;
+}
+
+.table-sort-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.table-sort-btn .chevron {
+  font-size: 10px;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+.table-sort-btn[data-dir="asc"] .chevron {
+  transform: rotate(180deg);
+}
+
+.category-dropdown button {
+  background: none;
+  border: none;
+  border-radius: 8px;
+  text-align: left;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink-light-muted);
+  cursor: pointer;
+}
+
+.category-dropdown button:hover,
+.category-dropdown button.active {
+  background: var(--bg-light-subtle);
+  color: var(--ink-light);
+  font-weight: 600;
+}
+
+.project-row {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--border-light);
+  background: transparent;
+  padding: 9px 0;
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-light-muted);
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.project-row:first-child {
+  border-top: 1px solid var(--border-light);
+}
+
+.project-row.is-active,
+.project-row:hover {
+  color: var(--ink-light);
+  font-weight: 600;
+}
+
+.row-preview {
+  position: absolute;
+  right: 11%;
+  bottom: -48px;
+  width: 210px;
+  height: 158px;
+  z-index: 5;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+/* Tactile Desk Collage */
+.paper-sheet {
+  background:
+    radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.72), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.006) 0px, rgba(0, 0, 0, 0.006) 1px, transparent 1px, transparent 3px),
+    var(--bg-light-subtle);
+}
+
+.desk-line-input {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid #c4c4c2;
+  background: transparent;
+  padding: 4px 96px 6px 0;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--ink-light);
+  outline: none;
+}
+
+.desk-line-input::placeholder {
+  color: #71717a;
+}
+
+.desk-line-input:focus {
+  border-bottom-color: rgb(var(--brand-ink-rgb));
+}
+
+@media (min-width: 768px) {
+  .studio-card {
+    position: absolute;
+    left: 356px;
+    top: 112px;
+  }
+
+  .map-card {
+    position: absolute;
+    left: 426px;
+    top: 249px;
+  }
+
+  .pencil-wrap {
+    position: absolute;
+    left: 656px;
+    top: 174px;
+    width: 24px;
+    height: 244px;
+    z-index: 4;
+    filter: drop-shadow(3px 8px 6px rgba(0, 0, 0, 0.16));
+  }
+}
+
+@media (max-width: 767px) {
+  .desk-composition {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .projects-grid {
+    grid-template-columns: 32px 54px 1fr 110px;
+  }
+
+  .col-client,
+  .row-preview {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .hero-mesh {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,285 @@
+"""End-to-end automated verification tests for the DevSim FastAPI backend."""
+
+from collections.abc import Generator
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
+
+from src.backend.core.config import get_settings
+from src.backend.core.rate_limit import rate_limiter
+from src.backend.db.seed import BUG_101_SEED_FILES, seed_database
+from src.backend.db.session import Base, get_db, make_engine
+from src.backend.main import create_app
+
+
+FIXED_PAGINATION_TS = """export interface PaginationResult {
+  safePage: number;
+  offset: number;
+  limit: number;
+}
+
+export function calculatePaginationOffset(page: number, pageSize: number): PaginationResult {
+  const safePage = Math.max(1, Math.floor(page));
+  const offset = (safePage - 1) * pageSize;
+  return { safePage, offset, limit: pageSize };
+}
+"""
+
+
+@pytest.fixture()
+def client(tmp_path) -> Generator[TestClient, None, None]:
+    """Provide an isolated SQLite-backed FastAPI TestClient per test."""
+    db_file = tmp_path / "test_devsim.db"
+    test_engine = make_engine(f"sqlite:///{db_file}")
+    TestingSession = sessionmaker(bind=test_engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    Base.metadata.create_all(bind=test_engine)
+
+    db = TestingSession()
+    try:
+        seed_database(db)
+    finally:
+        db.close()
+
+    def override_get_db() -> Generator[Session, None, None]:
+        session = TestingSession()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    rate_limiter.reset()
+    app = create_app()
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as tc:
+        yield tc
+    test_engine.dispose()
+
+
+def _auth_header(client: TestClient, role: str = "student") -> dict[str, str]:
+    resp = client.post("/api/v1/auth/demo", json={"role": role, "selected_track": "Backend"})
+    assert resp.status_code == 200
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_health_and_auth_guards(client: TestClient):
+    assert client.get("/healthz").json()["status"] == "ok"
+    spa = client.get("/")
+    assert spa.status_code == 200
+    assert "DEV SIM" in spa.text
+    assert client.get("/two26/app.js").status_code == 200
+    assert client.get("/api/v1/sprints/current").status_code == 401
+
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": "new.dev@uni.edu", "display_name": "Alex Chen", "password": "StrongPassword123"},
+    )
+    assert reg.status_code == 201
+    token = reg.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.get("/api/v1/auth/me", headers=headers).json()["email"] == "new.dev@uni.edu"
+
+    # RBAC blocks students from faculty/employer privileged endpoints
+    assert client.get("/api/v1/faculty/cohorts", headers=headers).status_code == 403
+    assert (
+        client.post(
+            "/api/v1/employer/challenges",
+            headers=headers,
+            json={"title": "Auth bypass test", "service_name": "auth-gw", "acceptance_criteria": ["Check token"]},
+        ).status_code
+        == 403
+    )
+
+
+def test_full_bug_101_workflow_stale_gate_pr_viva_and_readiness(client: TestClient):
+    headers = _auth_header(client, "student")
+
+    # 1. Start Sprint 14 BUG-101
+    sprint = client.get("/api/v1/sprints/current", headers=headers).json()
+    assert sprint["organization"] == "NovaCart Engineering"
+    assert len(sprint["tickets"]) == 4
+
+    start_resp = client.post("/api/v1/tickets/BUG-101/start", headers=headers)
+    assert start_resp.status_code == 200
+    data = start_resp.json()
+    assert data["status"] == "investigating"
+    assert data["latest_run"]["passed_count"] == 1
+    assert data["latest_run"]["failed_count"] == 5
+
+    # 2. Enforce readonly spec protection & path traversal blocks
+    bad_edit = client.post(
+        "/api/v1/tickets/BUG-101/snapshots",
+        headers=headers,
+        json={"files": {"src/services/pagination.test.ts": "// tampered test"}},
+    )
+    assert bad_edit.status_code == 403
+
+    traversal = client.post(
+        "/api/v1/tickets/BUG-101/snapshots",
+        headers=headers,
+        json={"files": {"../secrets.txt": "leak"}},
+    )
+    assert traversal.status_code == 403
+
+    # 3. Save fixed code -> v2 -> verify stale gate rejects old run_id -> rerun -> 6/6 pass
+    snap_v2 = client.post(
+        "/api/v1/tickets/BUG-101/snapshots",
+        headers=headers,
+        json={"files": {"src/services/pagination.ts": FIXED_PAGINATION_TS}},
+    )
+    assert snap_v2.status_code == 201
+    v2_id = snap_v2.json()["id"]
+
+    stale_pr = client.post(
+        "/api/v1/tickets/BUG-101/prs",
+        headers={**headers, "Idempotency-Key": "idem-stale-check"},
+        json={
+            "snapshot_id": v2_id,
+            "run_id": data["latest_run"]["id"],
+            "title": "Fix pagination",
+            "summary": "Floored and clamped page bounds cleanly.",
+            "reflection": "Flooring before clamping handles negative fractions properly.",
+        },
+    )
+    assert stale_pr.status_code == 409
+
+    rerun = client.post(f"/api/v1/snapshots/{v2_id}/runs", headers=headers)
+    assert rerun.status_code == 201
+    run_v2 = rerun.json()
+    assert run_v2["status"] == "passed"
+    assert run_v2["passed_count"] == 6
+    assert run_v2["failed_count"] == 0
+
+    # Verify SSE stream returns completion event cleanly
+    sse = client.get(f"/api/v1/runs/{run_v2['id']}/stream", headers=headers)
+    assert sse.status_code == 200
+    assert "event: done" in sse.text
+    assert '"passed": 6' in sse.text
+
+    # 4. Submit idempotent PR (PR-101) + confirm idempotency retry
+    pr_payload = {
+        "snapshot_id": v2_id,
+        "run_id": run_v2["id"],
+        "title": "fix(orders-api): floor before clamping and compute 1-based offset",
+        "summary": "Normalized fractional pages via Math.floor prior to Math.max lower-bound clamping.",
+        "reflection": "Flooring first ensures negative fractions round down before clamping to 1, preventing invalid negative slice offsets.",
+    }
+    pr_resp_1 = client.post(
+        "/api/v1/tickets/BUG-101/prs",
+        headers={**headers, "Idempotency-Key": "idem-pr-101"},
+        json=pr_payload,
+    )
+    assert pr_resp_1.status_code == 201
+    pr1 = pr_resp_1.json()
+    assert pr1["pr_code"] == "PR-101"
+    assert pr1["check_state"] == "Checks passed"
+    assert len(pr1["reviews"]) == 2
+
+    pr_resp_2 = client.post(
+        "/api/v1/tickets/BUG-101/prs",
+        headers={**headers, "Idempotency-Key": "idem-pr-101"},
+        json=pr_payload,
+    )
+    assert pr_resp_2.json()["id"] == pr1["id"]
+
+    # Resolve automated senior engineering review comment
+    rev_id = pr1["reviews"][0]["id"]
+    resolved_rev = client.post(f"/api/v1/prs/PR-101/reviews/{rev_id}/resolve", headers=headers)
+    assert resolved_rev.status_code == 200
+    assert resolved_rev.json()["resolved"] is True
+
+    # 5. Readiness portfolio scores ONLY observed dimensions & hides unassessed ones cleanly
+    port_before = client.get("/api/v1/portfolio/me", headers=headers).json()
+    assert port_before["assessed_dimensions"] == 5
+    deferred = [d for d in port_before["dimensions"] if d["dimension"] == "System design"][0]
+    assert deferred["observed"] is False
+    assert deferred["score"] is None
+
+    # 6. Viva submission verifies comprehension -> transitions BUG-101 to shipped & adds AI fluency
+    viva = client.post(
+        "/api/v1/prs/PR-101/viva/submit",
+        headers=headers,
+        json={
+            "responses": [
+                {"prompt": "Why floor before clamp?", "answer": "So fractional inputs like -0.5 normalize cleanly to integer bounds before Math.max(1, ...) clamping."},
+                {"prompt": "Negative offset hazard?", "answer": "In JavaScript slice, a negative offset slices from array tail instead of raising an error."},
+            ]
+        },
+    )
+    assert viva.status_code == 200
+    assert viva.json()["comprehension_status"] == "verified"
+    assert viva.json()["ticket_status"] == "shipped"
+
+    port_after = client.get("/api/v1/portfolio/me", headers=headers).json()
+    assert port_after["assessed_dimensions"] == 6
+    assert port_after["composite_score"] > 90
+    assert port_after["latest_viva"]["comprehension_status"] == "verified"
+
+
+def test_seven_ai_roles_privacy_rbac_and_rate_limit(client: TestClient):
+    stu_hdr = _auth_header(client, "student")
+    fac_hdr = _auth_header(client, "faculty")
+    emp_hdr = _auth_header(client, "employer")
+
+    client.post("/api/v1/tickets/BUG-101/start", headers=stu_hdr)
+
+    # All 7 specialized AI roles respond cleanly; Socratic mentor omits drop-in copy-paste function
+    roles = client.get("/api/v1/mentors").json()
+    assert len(roles) == 7
+    for r in roles:
+        res = client.post(f"/api/v1/tickets/BUG-101/agents/{r['id']}", headers=stu_hdr, json={"question": "Why does page 2 offset break?"})
+        assert res.status_code == 200
+        assert "page 2 offset break" in res.json()["guidance"]
+        if r["id"] == "ai_technical_mentor":
+            assert "export function calculatePaginationOffset" not in res.json()["guidance"]
+
+    # Public portfolio opt-in toggle & privacy enforcement
+    priv = client.get("/api/v1/portfolio/me", headers=stu_hdr).json()
+    assert client.get(f"/api/v1/portfolio/{priv['public_slug']}").status_code == 404
+    client.patch("/api/v1/portfolio/me", headers=stu_hdr, json={"is_public": True, "headline": "Verified Engineer"})
+    assert client.get(f"/api/v1/portfolio/{priv['public_slug']}").json()["headline"] == "Verified Engineer"
+
+    # Faculty & Employer authorized flows + Community/Mentor + GDPR export
+    assert client.get("/api/v1/faculty/cohorts", headers=fac_hdr).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/employer/challenges",
+            headers=emp_hdr,
+            json={"title": "Fix idempotency timeout", "service_name": "checkout", "acceptance_criteria": ["Retry safely"]},
+        ).status_code
+        == 201
+    )
+    assert client.get("/api/v1/users/me/export", headers=stu_hdr).status_code == 200
+
+    # Rate limit enforcement check
+    limit = get_settings().rate_limit_per_min
+    rate_limiter.reset()
+    for _ in range(limit):
+        assert client.post("/api/v1/tickets/BUG-101/agents/ai_project_manager", headers=stu_hdr, json={}).status_code == 200
+    assert client.post("/api/v1/tickets/BUG-101/agents/ai_project_manager", headers=stu_hdr, json={}).status_code == 429
+
+    # Community Q&A & Mentor bookings work cleanly
+    assert client.post(
+        "/api/v1/community/posts",
+        headers=stu_hdr,
+        json={"track": "Backend", "title": "Negative slice offsets", "body": "Why clamp to 1 after flooring?"},
+    ).status_code == 201
+    assert len(client.get("/api/v1/community/posts?track=Backend").json()) >= 2
+    assert client.post(
+        "/api/v1/mentors/bookings",
+        headers=stu_hdr,
+        json={"mentor_name": "Staff Engineer Mentor", "topic": "BUG-101 edge cases"},
+    ).status_code == 201
+    assert len(client.get("/api/v1/mentors/bookings", headers=stu_hdr).json()) == 1
+
+    # Confirm reset restores ready status and fresh seed starts at 1/6 checks
+    reset_out = client.post("/api/v1/tickets/BUG-101/reset", headers=stu_hdr).json()
+    assert reset_out["reset"] is True
+    assert reset_out["status"] == "ready"
+    restarted = client.post("/api/v1/tickets/BUG-101/start", headers=stu_hdr).json()
+    assert restarted["latest_run"]["passed_count"] == 1
+    assert restarted["snapshot"]["files"] == BUG_101_SEED_FILES
+
+    # GDPR delete removes caller and invalidates old token cleanly
+    assert client.delete("/api/v1/users/me", headers=stu_hdr).json()["deleted"] is True
+    assert client.get("/api/v1/auth/me", headers=stu_hdr).status_code == 401
