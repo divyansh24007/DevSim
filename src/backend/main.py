@@ -21,7 +21,7 @@ _TWO26_DIR = Path(__file__).resolve().parents[1] / "two26"
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Ensure tables exist and NovaCart seed fixtures are populated at startup."""
+    """Ensure tables exist and DevSim practice seed fixtures are populated at startup."""
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
@@ -37,7 +37,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         version="1.0.0",
-        description="DevSim Virtual Software Company, Simulation Lab, 7 AI Engineering Agents, Viva & Readiness API",
+        description="DevSim Code Lab IDE, Engineering Problem Sets, 7 AI Engineering Mentors, Viva & Readiness API",
         lifespan=lifespan,
     )
     app.add_middleware(

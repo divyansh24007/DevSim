@@ -181,6 +181,143 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "styles.css": "body { font-family: system-ui, sans-serif; background: #0d1715; color: #e5ece9; padding: 2rem; }\n",
         "app.js": "console.log('Web workspace initialized');\n",
     },
+    "prob-pagination": {
+        "main.py": (
+            "# PROBLEM: Fix pagination normalization and 1-based offset computation\n"
+            "import math\n\n"
+            "def normalize_page(page: float, page_size: int = 10) -> dict:\n"
+            "    # BUG: does not floor fractional pages or clamp < 1, and skips (safe_page - 1)\n"
+            "    offset = page * page_size\n"
+            "    return {\"safe_page\": page, \"offset\": offset, \"limit\": page_size}\n"
+        ),
+        "test_main.py": (
+            "import unittest\n"
+            "from main import normalize_page\n\n"
+            "class TestPaginationProblem(unittest.TestCase):\n"
+            "    def test_floor_before_clamp(self):\n"
+            "        self.assertEqual(normalize_page(2.9, 10), {\"safe_page\": 2, \"offset\": 10, \"limit\": 10})\n"
+            "        self.assertEqual(normalize_page(-0.4, 10), {\"safe_page\": 1, \"offset\": 0, \"limit\": 10})\n"
+            "    def test_bounds_and_first_page(self):\n"
+            "        self.assertEqual(normalize_page(0, 10), {\"safe_page\": 1, \"offset\": 0, \"limit\": 10})\n"
+            "        self.assertEqual(normalize_page(-3, 10), {\"safe_page\": 1, \"offset\": 0, \"limit\": 10})\n"
+            "        self.assertEqual(normalize_page(1, 10), {\"safe_page\": 1, \"offset\": 0, \"limit\": 10})\n\n"
+            "if __name__ == \"__main__\":\n"
+            "    unittest.main()\n"
+        ),
+        "README.md": "# Problem: Pagination Bounds & Offset\n\nRun Tests (`unittest`) to see failing assertions, then fix `normalize_page` in `main.py`.\n",
+    },
+    "prob-rate-limiter": {
+        "limiter.py": (
+            "# PROBLEM: Implement a sliding-window rate limiter\n"
+            "class SlidingWindowLimiter:\n"
+            "    def __init__(self, max_requests: int, window_sec: float):\n"
+            "        self.max_requests = max_requests\n"
+            "        self.window_sec = window_sec\n"
+            "        self.hits = {}\n\n"
+            "    def allow(self, client_id: str, now_sec: float) -> bool:\n"
+            "        # BUG: never evicts timestamps older than now_sec - window_sec\n"
+            "        bucket = self.hits.setdefault(client_id, [])\n"
+            "        if len(bucket) >= self.max_requests:\n"
+            "            return False\n"
+            "        bucket.append(now_sec)\n"
+            "        return True\n"
+        ),
+        "test_limiter.py": (
+            "import unittest\n"
+            "from limiter import SlidingWindowLimiter\n\n"
+            "class TestSlidingWindow(unittest.TestCase):\n"
+            "    def test_evicts_expired_requests(self):\n"
+            "        lim = SlidingWindowLimiter(max_requests=2, window_sec=10.0)\n"
+            "        self.assertTrue(lim.allow(\"u1\", 1.0))\n"
+            "        self.assertTrue(lim.allow(\"u1\", 2.0))\n"
+            "        self.assertFalse(lim.allow(\"u1\", 3.0))\n"
+            "        self.assertTrue(lim.allow(\"u1\", 11.5))\n\n"
+            "if __name__ == \"__main__\":\n"
+            "    unittest.main()\n"
+        ),
+        "README.md": "# Problem: Sliding-Window Rate Limiter\n\nEvict timestamps `<= now_sec - window_sec` before checking quota in `limiter.py`.\n",
+    },
+    "prob-lru-cache": {
+        "cache.py": (
+            "# PROBLEM: Preserve LRU recency on get() and enforce capacity eviction\n"
+            "from collections import OrderedDict\n\n"
+            "class LRUCache:\n"
+            "    def __init__(self, capacity: int):\n"
+            "        self.capacity = capacity\n"
+            "        self.store = OrderedDict()\n\n"
+            "    def get(self, key: str):\n"
+            "        # BUG: reading a key does not refresh recency (move_to_end)\n"
+            "        return self.store.get(key)\n\n"
+            "    def put(self, key: str, value):\n"
+            "        self.store[key] = value\n"
+            "        if len(self.store) > self.capacity:\n"
+            "            self.store.popitem(last=False)\n"
+        ),
+        "test_cache.py": (
+            "import unittest\n"
+            "from cache import LRUCache\n\n"
+            "class TestLRUCache(unittest.TestCase):\n"
+            "    def test_get_updates_recency(self):\n"
+            "        c = LRUCache(2)\n"
+            "        c.put(\"a\", 1)\n"
+            "        c.put(\"b\", 2)\n"
+            "        self.assertEqual(c.get(\"a\"), 1)\n"
+            "        c.put(\"c\", 3)\n"
+            "        self.assertEqual(c.get(\"a\"), 1)\n"
+            "        self.assertIsNone(c.get(\"b\"))\n\n"
+            "if __name__ == \"__main__\":\n"
+            "    unittest.main()\n"
+        ),
+        "README.md": "# Problem: LRU Cache Eviction\n\nFix `get()` and `put()` in `cache.py` so recently accessed keys stay warm.\n",
+    },
+    "prob-log-parser": {
+        "parser.py": (
+            "# PROBLEM: Aggregate HTTP logs safely and compute P95 latency\n"
+            "import math\n\n"
+            "def summarize_latencies(lines: list[str]) -> dict:\n"
+            "    # BUG: crashes on malformed lines and picks average instead of nearest-rank P95\n"
+            "    vals = [int(ln.split(\"ms=\")[1]) for ln in lines]\n"
+            "    return {\"count\": len(vals), \"p95\": sum(vals) / len(vals) if vals else 0}\n"
+        ),
+        "test_parser.py": (
+            "import unittest\n"
+            "from parser import summarize_latencies\n\n"
+            "class TestLogParser(unittest.TestCase):\n"
+            "    def test_ignores_malformed_and_computes_p95(self):\n"
+            "        logs = [f\"status=200 ms={i}\" for i in range(1, 21)] + [\"CORRUPT_LINE\", \"status=500 ms=abc\"]\n"
+            "        res = summarize_latencies(logs)\n"
+            "        self.assertEqual(res[\"count\"], 20)\n"
+            "        self.assertEqual(res[\"p95\"], 19)\n\n"
+            "if __name__ == \"__main__\":\n"
+            "    unittest.main()\n"
+        ),
+        "README.md": "# Problem: Structured Log Aggregator\n\nSkip invalid lines cleanly and compute 95th percentile latency in `parser.py`.\n",
+    },
+    "prob-webhook-hmac": {
+        "webhook.py": (
+            "# PROBLEM: Verify SHA-256 webhook signatures in constant time\n"
+            "import hashlib\n"
+            "import hmac\n\n"
+            "def verify_signature(secret: str, payload: bytes, header_sig: str) -> bool:\n"
+            "    # BUG: expects raw hash without 'sha256=' handling and uses == instead of hmac.compare_digest\n"
+            "    expected = hmac.new(secret.encode(\"utf-8\"), payload, hashlib.sha256).hexdigest()\n"
+            "    return header_sig == expected\n"
+        ),
+        "test_webhook.py": (
+            "import hashlib, hmac, unittest\n"
+            "from webhook import verify_signature\n\n"
+            "class TestWebhookHmac(unittest.TestCase):\n"
+            "    def test_prefixed_signature_verification(self):\n"
+            "        secret = \"whsec_test_key\"\n"
+            "        body = b'{\"event\":\"invoice.paid\"}'\n"
+            "        sig = \"sha256=\" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()\n"
+            "        self.assertTrue(verify_signature(secret, body, sig))\n"
+            "        self.assertFalse(verify_signature(secret, body, \"sha256=deadbeef\"))\n\n"
+            "if __name__ == \"__main__\":\n"
+            "    unittest.main()\n"
+        ),
+        "README.md": "# Problem: HMAC Webhook Signature Verification\n\nParse `sha256=<hex>` headers and verify with `hmac.compare_digest` in `webhook.py`.\n",
+    },
     "blank": {
         "main.py": "# Start building your project\nprint('DevSim Code Lab ready')\n",
         "README.md": "# New Workspace\n\nCreate files, run code, and commit changes with Git.\n",

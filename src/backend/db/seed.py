@@ -1,4 +1,4 @@
-"""Idempotent database seed for NovaCart Engineering Sprint 14 and DevSim scenarios."""
+"""Idempotent database seed for DevSim Engineering Practice Problems and Code Lab."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -99,31 +99,36 @@ def ensure_demo_user(db: Session, email: str, display_name: str, role: str, trac
 
 
 def seed_database(db: Session) -> None:
-    """Idempotently populate NovaCart Engineering Sprint 14, tickets, users, and starter Q&A."""
+    """Idempotently populate DevSim Engineering Problem Set, users, and starter Q&A."""
     existing_bug = db.scalar(select(Ticket).where(Ticket.code == "BUG-101"))
     if existing_bug and "src/routes/ordersController.ts" not in (existing_bug.seed_files_json or {}):
         existing_bug.seed_files_json = dict(BUG_101_SEED_FILES)
         existing_bug.readonly_paths_json = ["src/routes/ordersController.ts", "src/services/pagination.test.ts", "README.md"]
 
-    if not db.scalar(select(Organization).where(Organization.name == "NovaCart Engineering")):
-        org = Organization(name="NovaCart Engineering", kind="simulated_company", settings_json={"domain": "e-commerce"})
+    legacy_org = db.scalar(select(Organization).where(Organization.name == "NovaCart Engineering"))
+    if legacy_org:
+        legacy_org.name = "DevSim Practice Tracks"
+        legacy_org.kind = "problem_tracks"
+
+    if not db.scalar(select(Organization)):
+        org = Organization(name="DevSim Practice Tracks", kind="problem_tracks", settings_json={"domain": "software-engineering"})
         db.add(org)
         db.flush()
-        db.add(Team(organization_id=org.id, name="Checkout & Orders Platform", department="Backend"))
+        db.add(Team(organization_id=org.id, name="Backend & Systems Problems", department="Backend"))
         proj = Project(
             organization_id=org.id,
-            slug="novacart-orders-mvp",
-            title="NovaCart E-Commerce Services",
+            slug="devsim-practice-set",
+            title="Engineering Practice Problem Set",
             track="Backend",
-            tech_stack_json=["TypeScript", "FastAPI", "PostgreSQL", "Vitest", "Pytest"],
+            tech_stack_json=["Python", "TypeScript", "FastAPI", "PostgreSQL", "Pytest"],
         )
         db.add(proj)
         db.flush()
         sprint = Sprint(
             project_id=proj.id,
-            sprint_number=14,
-            title="Sprint 14: Fix Critical Checkout and Order-Service Issues",
-            goal="Resolve pagination off-by-one, rejected payment promises, N+1 order queries, and coupon validation gaps.",
+            sprint_number=1,
+            title="Problem Set 01: Debugging, API Design, Caching & Security",
+            goal="Solve pagination off-by-one, rejected payment promises, N+1 queries, validation bounds, HMAC signatures, and rate limits.",
         )
         db.add(sprint)
         db.flush()
@@ -133,8 +138,8 @@ def seed_database(db: Session) -> None:
                 sprint_id=sprint.id,
                 code="BUG-101",
                 title="Correct pagination offset and page bounds",
-                description="Fix calculatePaginationOffset() in orders-api so fractional, zero, and negative pages clamp properly and 1-based offset is computed accurately.",
-                service_name="orders-api",
+                description="Fix calculatePaginationOffset() in pagination-service so fractional, zero, and negative pages clamp properly and 1-based offset is computed accurately.",
+                service_name="pagination-service",
                 priority="P0",
                 story_points=5,
                 default_status="ready",
@@ -157,9 +162,9 @@ def seed_database(db: Session) -> None:
             Ticket(
                 sprint_id=sprint.id,
                 code="BUG-102",
-                title="Handle rejected promise in checkout payment webhook",
-                description="Catch gateway rejection promises cleanly in checkout-service without crashing worker loop.",
-                service_name="checkout-service",
+                title="Handle rejected promise in payment webhook handler",
+                description="Catch gateway rejection promises cleanly in payment-service without crashing worker loop.",
+                service_name="payment-service",
                 priority="P1",
                 story_points=3,
                 default_status="ready",
@@ -171,20 +176,20 @@ def seed_database(db: Session) -> None:
                 sprint_id=sprint.id,
                 code="BUG-103",
                 title="Optimize N+1 database query in customer order history",
-                description="Consolidate repeated per-order item selects into one eager join query in orders-api.",
-                service_name="orders-api",
+                description="Consolidate repeated per-order item selects into one eager join query in query-engine.",
+                service_name="query-engine",
                 priority="P1",
                 story_points=3,
                 default_status="investigating",
                 supported=False,
-                acceptance_criteria_json=["Order history endpoint runs <= 2 SQL queries per request"],
+                acceptance_criteria_json=["History endpoint runs <= 2 SQL queries per request"],
                 target_dimensions_json=["System design", "Code quality"],
             ),
             Ticket(
                 sprint_id=sprint.id,
                 code="BUG-104",
                 title="Close validation gap on negative coupon discount payloads",
-                description="Enforce non-negative discount bounds and percentage caps at checkout billing boundary.",
+                description="Enforce non-negative discount bounds and percentage caps at billing boundary.",
                 service_name="billing-worker",
                 priority="P2",
                 story_points=2,
@@ -192,6 +197,32 @@ def seed_database(db: Session) -> None:
                 supported=False,
                 acceptance_criteria_json=["Reject negative discount amounts or discounts > 100% with 422"],
                 target_dimensions_json=["Security", "Testing"],
+            ),
+            Ticket(
+                sprint_id=sprint.id,
+                code="PROB-105",
+                title="Implement sliding-window API rate limiter",
+                description="Enforce per-client request quotas over a sliding time window without allowing burst leaks across boundaries.",
+                service_name="gateway-limiter",
+                priority="P1",
+                story_points=4,
+                default_status="ready",
+                supported=False,
+                acceptance_criteria_json=["Evict expired timestamps outside window and block requests above quota"],
+                target_dimensions_json=["Problem solving", "Security"],
+            ),
+            Ticket(
+                sprint_id=sprint.id,
+                code="PROB-106",
+                title="Verify HMAC webhook signatures with constant-time compare",
+                description="Canonicalize signed webhook headers and compare SHA-256 HMAC digests using hmac.compare_digest.",
+                service_name="auth-gateway",
+                priority="P1",
+                story_points=4,
+                default_status="ready",
+                supported=False,
+                acceptance_criteria_json=["Reject forged or expired signatures using timing-safe comparison"],
+                target_dimensions_json=["Security", "Code quality"],
             ),
         ]
         db.add_all(tickets)
@@ -228,6 +259,6 @@ def seed_database(db: Session) -> None:
 
     ensure_demo_user(db, "learner@devsim.demo", "Demo Student", "student", "Backend")
     ensure_demo_user(db, "faculty@devsim.demo", "Prof. Rivera", "faculty", "Backend")
-    ensure_demo_user(db, "employer@devsim.demo", "NovaCart Recruiter", "employer", "Full-Stack")
+    ensure_demo_user(db, "employer@devsim.demo", "Engineering Recruiter", "employer", "Full-Stack")
     ensure_demo_user(db, "mentor@devsim.demo", "Staff Engineer Mentor", "mentor", "Backend")
     db.commit()

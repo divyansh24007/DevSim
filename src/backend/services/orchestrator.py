@@ -12,7 +12,7 @@ from src.backend.core.config import get_settings
 from src.backend.db.models import AiInteraction, TestRun, Ticket, WorkspaceSnapshot
 
 ROLE_SYSTEM_GUIDELINES = {
-    "ai_project_manager": "Clarify NovaCart Sprint 14 context, business impact, and ticket acceptance criteria.",
+    "ai_project_manager": "Clarify problem context, engineering impact, and acceptance criteria.",
     "ai_technical_mentor": "Use strictly Socratic pedagogy: ask targeted questions and give incremental nudges. NEVER give copy-paste final solution blocks.",
     "ai_debugging_assistant": "Analyze logs, failing assertions, and numerical edge inputs like 0, -3, and 2.9.",
     "ai_senior_reviewer": "Review diffs for boundary guards, clarity, edge-case coverage, and maintainability.",
@@ -69,9 +69,9 @@ def _build_deterministic_response(role: str, ticket: Ticket, code_src: str, run:
 
     if role == "ai_project_manager":
         return {
-            "headline": f"{ticket.code} Sprint Context ({ticket.service_name})",
-            "guidance": f"{q_prefix}Checkout product listings in NovaCart break on negative query parameters and show duplicate items on page 2. Satisfy all 4 acceptance criteria before submitting PR.",
-            "questions": ["Have you checked how both orders-api and consumer pagination tests consume PaginationResult?"],
+            "headline": f"{ticket.code} Problem Context ({ticket.service_name})",
+            "guidance": f"{q_prefix}Product listings break on negative query parameters and return shifted slices on page 2. Satisfy all 4 acceptance criteria before submitting your PR.",
+            "questions": ["Have you checked how both the controller route and pagination tests consume PaginationResult?"],
             "findings": [],
         }
 

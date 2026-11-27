@@ -33,7 +33,7 @@ _init_lock = Lock()
 
 
 def ensure_db_ready() -> None:
-    """Create tables and seed NovaCart fixtures idempotently for serverless cold starts."""
+    """Create tables and seed DevSim practice fixtures idempotently for serverless cold starts."""
     if inspect(engine).has_table("organizations"):
         return
     with _init_lock:

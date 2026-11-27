@@ -463,19 +463,28 @@ window.DevSimCodeLab2 = (function () {
           <strong style="font-size:13px;">Create from Language Template</strong>
           <input id="cl2-tpl-name" class="ws-input" placeholder="Project name (e.g. Order Service)" required />
           <select id="cl2-tpl-kind" class="ws-select">
-            <option value="python-api">Python (main.py + Unittest)</option>
-            <option value="ts-pagination">TypeScript (Service + Spec)</option>
-            <option value="node-cli">JavaScript / Node.js + node:test</option>
-            <option value="cpp-starter">C++17 (main.cpp)</option>
-            <option value="c-starter">C (main.c)</option>
-            <option value="java-starter">Java (Main.java)</option>
-            <option value="go-starter">Go (main.go + go.mod)</option>
-            <option value="rust-starter">Rust (src/main.rs + Cargo.toml)</option>
-            <option value="ruby-starter">Ruby (main.rb)</option>
-            <option value="php-starter">PHP (index.php)</option>
-            <option value="sql-starter">SQL (schema.sql + queries.sql)</option>
-            <option value="web-starter">HTML + CSS + JavaScript</option>
-            <option value="blank">Blank Workspace</option>
+            <optgroup label="Engineering Problems (Runnable Unittest Challenges)">
+              <option value="prob-pagination">Problem 1: Pagination Offset &amp; Clamping (Python)</option>
+              <option value="prob-rate-limiter">Problem 2: Sliding-Window Rate Limiter (Python)</option>
+              <option value="prob-lru-cache">Problem 3: LRU Cache &amp; Recency Eviction (Python)</option>
+              <option value="prob-log-parser">Problem 4: Structured Log Aggregator &amp; P95 (Python)</option>
+              <option value="prob-webhook-hmac">Problem 5: Constant-Time HMAC Webhook Verify (Python)</option>
+            </optgroup>
+            <optgroup label="Multi-Language Starter Workspaces">
+              <option value="python-api">Python (main.py + Unittest)</option>
+              <option value="ts-pagination">TypeScript (Service + Spec)</option>
+              <option value="node-cli">JavaScript / Node.js + node:test</option>
+              <option value="cpp-starter">C++17 (main.cpp)</option>
+              <option value="c-starter">C (main.c)</option>
+              <option value="java-starter">Java (Main.java)</option>
+              <option value="go-starter">Go (main.go + go.mod)</option>
+              <option value="rust-starter">Rust (src/main.rs + Cargo.toml)</option>
+              <option value="ruby-starter">Ruby (main.rb)</option>
+              <option value="php-starter">PHP (index.php)</option>
+              <option value="sql-starter">SQL (schema.sql + queries.sql)</option>
+              <option value="web-starter">HTML + CSS + JavaScript</option>
+              <option value="blank">Blank Workspace</option>
+            </optgroup>
           </select>
           <button type="submit" class="ws-btn ws-btn-primary">Create Workspace</button>
         </form>
@@ -678,5 +687,21 @@ window.DevSimCodeLab2 = (function () {
     }));
   }
 
-  return { renderHtml, bindEvents };
+  async function launchTemplate(role, templateKey, title) {
+    if (!DevSimApi.isOnline()) return;
+    await ensureBooted(role);
+    const labelMap = {
+      "prob-pagination": "Problem: Pagination Offset",
+      "prob-rate-limiter": "Problem: Sliding Rate Limiter",
+      "prob-lru-cache": "Problem: LRU Cache",
+      "prob-log-parser": "Problem: Log P95 Parser",
+      "prob-webhook-hmac": "Problem: HMAC Webhook Verify",
+    };
+    const res = await DevSimApi.createProject(role, { name: title || labelMap[templateKey] || templateKey, template: templateKey });
+    state.projects = (await DevSimApi.listProjects(role)).projects;
+    await loadProject(role, res.project.id);
+    window.dispatchEvent(new CustomEvent("devsim:rerender-ws"));
+  }
+
+  return { renderHtml, bindEvents, launchTemplate };
 })();

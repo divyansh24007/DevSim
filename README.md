@@ -1,23 +1,22 @@
-# DevSim — AI-Powered Engineering Readiness & Virtual Internship Platform
+# DevSim — AI-Powered Engineering Readiness & Code Lab Platform
 
 > **Don't just learn to code. Learn to engineer software.**
 
-DevSim places learners inside a simulated software engineering organization (**NovaCart Engineering**) where they triage brownfield sprint tickets, inspect unfamiliar multi-file codebases, resolve edge-case bugs in a dark studio Code Lab, verify fixes via deterministic static checks and an interactive input probe, submit Pull Requests (`PR-101`) for multi-role AI review, defend their logic in an **Independent Engineering Viva**, and earn an evidence-backed **Readiness Portfolio**.
+DevSim helps learners and engineers move beyond isolated syntax drills into practical engineering: solving realistic debugging and system problems inside a multi-language **Code Lab IDE**, importing their own GitHub/ZIP repositories, executing code and unit tests in an isolated sandbox, inspecting Git diffs and commits, consulting 7 specialized AI engineering mentors, and earning an evidence-backed **Readiness Portfolio**.
 
 ---
 
 ## Core Capabilities
 
-- **Virtual Software Company (`Sprint 14`)**: Interactive 4-column Kanban board (`Ready`, `In Investigation`, `Code Review / QA`, `Shipped`) featuring realistic checkout & order-service tickets (`BUG-101` through `BUG-104`).
 - **Code Lab (Multi-Project IDE)**:
-  - **Monaco Editor**: Syntax highlighting across Python, JavaScript, TypeScript, C, C++, Java, Go, Rust, C#, Ruby, PHP, Kotlin, Swift, Shell, SQL, HTML, CSS/SCSS, JSON, YAML, XML, Dockerfile, and Markdown; Light/Dark themes (`DevSim Dark`, `VS Dark`, `VS Light`); minimap, word wrap, tab size, font size, and autosave persisted per user.
-  - **Multi-Project & Bring Your Own Codebase**: Create projects from templates (`python-api`, `ts-pagination`, `node-cli`, `blank`), upload local `.zip` archives (validated against path traversal & binary/size limits), or import public GitHub repositories by owner/repo & branch.
-  - **File Explorer, Search & Source Control**: Create, rename, and delete files; search across project files; inspect working-tree Git diffs, create/switch branches, and commit snapshots.
-  - **Isolated Execution & Runtime Transparency**: Executes Python (`python -I`, `unittest`, `pytest`) and Node.js (`node`, `node --test`, when installed) inside ephemeral temporary directories with stripped environment variables (`DEVSIM_*` secrets excluded) and a 5s timeout. `/api/v1/runtime/capabilities` reports which runtimes are available in the active deployment.
+  - **Monaco Editor**: Syntax highlighting across Python, JavaScript, TypeScript, C, C++, Java, Go, Rust, C#, Ruby, PHP, Kotlin, Swift, Shell, SQL, HTML, CSS/SCSS, JSON, YAML, XML, Dockerfile, and Markdown; Light/Dark themes (`DevSim Dark`, `VS Dark`, `VS Light`); minimap, word wrap, tab size, font size, fullscreen mode, breadcrumbs, status bar, and autosave persisted per user.
+  - **Multi-Project & Bring Your Own Codebase**: Create projects from language templates, launch runnable engineering problems (`prob-pagination`, `prob-rate-limiter`, `prob-lru-cache`, `prob-log-parser`, `prob-webhook-hmac`), upload local `.zip` archives (validated against path traversal & binary/size limits), or import public GitHub repositories by owner/repo & branch.
+  - **Nested Explorer, Search & Source Control**: Expand/collapse folder trees, create/rename/delete files & folders, search across project files, inspect working-tree Git diffs, create/switch branches, and commit snapshots.
+  - **Dedicated Run Tab & Isolated Execution**: Configure runtime, entry file, and `stdin` or preview HTML/CSS/JS safely in a sandboxed iframe. Executes Python (`python -I`, `unittest`, `pytest`) and other installed compilers/runtimes inside ephemeral temporary directories with stripped environment variables (`DEVSIM_*` secrets excluded) and a 5s timeout. `/api/v1/runtime/capabilities` reports which runtimes are available in the active deployment.
   - **Context-Aware AI Engineering Mentor**: Supports `Learning`, `Developer`, and `Challenge` modes with `Explain`, `Debug`, `Review`, `Gen Tests`, and `Arch` actions grounded in the active file and latest execution output.
-- **Brownfield Challenge Lab (`BUG-101`)**:
-  - 3-pane Studio IDE (`orders-api` searchable Explorer, multi-file tabs for editable `src/services/pagination.ts` + read-only `src/routes/ordersController.ts`, `src/services/pagination.test.ts` & `README.md`, syntax highlighting, clickable line diagnostics, `A-/A+` font & `Wrap` controls, `Code`/`Diff` views, 2-space `Tab` indentation, cursor-preserving `Ctrl+S` snapshots, `Reset File`).
-  - **Deterministic Static AST Verification**: Passes/fails 6 structural edge-case checks safely without executing untrusted learner code (`eval()` / `exec()` are never used). Server-side SHA-256 snapshot hashes remain the authoritative PR truth source.
+- **Problem Set Board & Interactive BUG-101 Lab**:
+  - Practice problems covering Pagination Bounds (`BUG-101`), Async Error Handling, N+1 Query Optimization, Billing Validation, Sliding-Window Rate Limiting (`PROB-105`), and Constant-Time HMAC Verification (`PROB-106`).
+  - **Deterministic Static AST + Behavioral Verification**: Passes/fails structural & behavioral edge-case checks safely without `eval()` / `exec()`. Server-side SHA-256 snapshot hashes remain the authoritative PR truth source.
   - **5-Tab Engineering Workbench**: Switch cleanly between **Checks (6/6)**, **Test Matrix** (with custom learner regression test builder), **API Simulator** (`GET /api/orders` step-by-step trace & sliced JSON preview), **Incident & Logs**, and an interactive sandbox **Terminal & Git** panel (`help`, `ls`, `cat`, `git status`, `git diff`, `npm test`, `npm run lint`).
   - **Guided Fix Tracker & Socratic AI Mentor**: Live 3-step fix progress checklist, inline contextual questions, and Stage 1–4 progressive Socratic hint stages without copy-paste spoilers.
 - **Pull Requests, Readiness Engine & Viva Gate (`PR-101`)**:

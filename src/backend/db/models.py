@@ -1,4 +1,4 @@
-"""Relational SQLAlchemy models covering Virtual Company, Lab, PRs, AI Agents, Viva & Readiness."""
+"""Relational SQLAlchemy models covering Practice Problems, Code Lab, PRs, AI Agents, Viva & Readiness."""
 
 import uuid
 from datetime import datetime, timezone

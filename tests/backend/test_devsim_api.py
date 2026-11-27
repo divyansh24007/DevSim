@@ -97,8 +97,8 @@ def test_full_bug_101_workflow_stale_gate_pr_viva_and_readiness(client: TestClie
 
     # 1. Start Sprint 14 BUG-101
     sprint = client.get("/api/v1/sprints/current", headers=headers).json()
-    assert sprint["organization"] == "NovaCart Engineering"
-    assert len(sprint["tickets"]) == 4
+    assert sprint["organization"] == "DevSim Practice Tracks"
+    assert len(sprint["tickets"]) == 6
 
     start_resp = client.post("/api/v1/tickets/BUG-101/start", headers=headers)
     assert start_resp.status_code == 200
@@ -397,6 +397,11 @@ def test_codelab2_projects_sandbox_git_zip_security_and_isolation(client: TestCl
     ]:
         assert detect_language(fname) == expected_lang
 
-    for tpl in ("cpp-starter", "go-starter", "rust-starter", "sql-starter", "web-starter"):
+    for tpl in ("cpp-starter", "go-starter", "rust-starter", "sql-starter", "web-starter", "prob-pagination", "prob-rate-limiter", "prob-lru-cache", "prob-log-parser", "prob-webhook-hmac"):
         r = client.post("/api/v1/projects", headers=stu_hdr, json={"name": f"Test {tpl}", "template": tpl})
         assert r.status_code == 201
+        if tpl == "prob-rate-limiter":
+            pid_lim = r.json()["project"]["id"]
+            # Starter code intentionally fails unittest until fixed
+            fail_run = client.post(f"/api/v1/projects/{pid_lim}/execute", headers=stu_hdr, json={"command": "unittest"})
+            assert fail_run.json()["exit_code"] != 0

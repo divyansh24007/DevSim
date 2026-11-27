@@ -88,13 +88,18 @@ window.DevSimViews = (function () {
     return `
       <div style="margin-bottom:14px;padding:13px 16px;border-radius:16px;background:#faf6ee;border:1px solid #e2d5be;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;">
         <div style="display:flex;align-items:center;gap:12px;">
-          <img src="/two26/assets/virtual-company.jpg" alt="NovaCart Engineering team sprint board" style="width:48px;height:48px;border-radius:12px;object-fit:cover;object-position:center 20%;border:1.5px solid #2e5e55;flex-shrink:0;" />
           <div>
-            <div class="mono" style="font-size:10.5px;color:#2e5e55;font-weight:700;">${escHtml(ws.orgName || DEVSIM_COMPANY.org)} • ${escHtml(ws.selectedTrack || "Backend")} Track</div>
-            <div style="font-size:14px;font-weight:700;color:#142522;">${escHtml(ws.sprintTitle || DEVSIM_COMPANY.sprint)}</div>
+            <div class="mono" style="font-size:10.5px;color:#2e5e55;font-weight:700;">Engineering Practice Set • ${escHtml(ws.selectedTrack || "Backend")} Track</div>
+            <div style="font-size:14px;font-weight:700;color:#142522;">${escHtml(DEVSIM_COMPANY.sprint)}</div>
           </div>
         </div>
-        <span class="ws-badge badge-orange">BUG-101 Interactive • ${ws.tickets.length} Sprint Ticket(s)</span>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="ws-btn ws-btn-primary" data-launch-prob="prob-pagination">Solve Pagination (Python) in Code Lab →</button>
+          <button type="button" class="ws-btn" data-launch-prob="prob-rate-limiter">Rate Limiter</button>
+          <button type="button" class="ws-btn" data-launch-prob="prob-lru-cache">LRU Cache</button>
+          <button type="button" class="ws-btn" data-launch-prob="prob-log-parser">Log P95</button>
+          <button type="button" class="ws-btn" data-launch-prob="prob-webhook-hmac">HMAC Auth</button>
+        </div>
       </div>
       <div class="ws-grid-4">
         ${cols
@@ -345,7 +350,7 @@ window.DevSimViews = (function () {
         ${
           role === "employer"
             ? `<form id="employer-challenge-form" style="display:grid;gap:10px;padding:16px;border-radius:16px;background:#f3e7d3;border:1.5px solid #2e5e55;margin-bottom:14px;">
-                <strong style="font-size:14px;">Create Custom B2B Candidate Challenge Ticket (NovaCart Sprint 14)</strong>
+                <strong style="font-size:14px;">Create Custom B2B Candidate Assessment Problem</strong>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;">
                   <input id="emp-title" class="ws-input" type="text" maxlength="180" placeholder="e.g. Enforce checkout idempotency timeout" required />
                   <input id="emp-service" class="ws-input" type="text" maxlength="80" placeholder="Service (e.g. checkout-service)" value="checkout-service" required />
@@ -452,7 +457,7 @@ window.DevSimViews = (function () {
         <div class="lab-term-box mono">
           ${history.slice(-6).map((h) => `<div class="lab-term-entry"><div style="color:#7cf0b4;">$ ${escHtml(h.cmd)}</div><pre style="margin:2px 0 6px;white-space:pre-wrap;color:#d6e5df;font-size:11px;">${escHtml(h.out)}</pre></div>`).join("")}
           <form id="lab-term-form" class="lab-term-input-row">
-            <span style="color:#6be5a4;">devsim@novacart:~/orders-api$</span>
+            <span style="color:#6be5a4;">devsim@workspace:~/project$</span>
             <input id="lab-term-input" class="lab-term-input mono" type="text" autocomplete="off" placeholder="Try: help | ls | npm test | npm run lint | git status | git diff | clear" />
           </form>
         </div>
@@ -518,7 +523,7 @@ window.DevSimViews = (function () {
       <div class="lab-grid">
         <aside class="lab-explorer">
           <div>
-            <div class="lab-explorer-label">EXPLORER • ORDERS-API</div>
+            <div class="lab-explorer-label">EXPLORER • WORKSPACE</div>
             <input id="lab-file-filter" class="lab-file-search mono" type="search" placeholder="Filter files..." value="${escHtml(ws.fileFilter || "")}" aria-label="Filter repository files" />
             ${visibleFiles.map((f) => {
               const isMod = f === "src/services/pagination.ts" && dirty;

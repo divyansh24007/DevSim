@@ -266,7 +266,7 @@ def get_faculty_cohorts(
             }
         )
     db.commit()
-    return {"cohort": "NovaCart CS-301 Cohort", "privacy_policy": "AI telemetry never determines misconduct", "students": records}
+    return {"cohort": "DevSim CS-301 Cohort", "privacy_policy": "AI telemetry never determines misconduct", "students": records}
 
 
 @router.post("/employer/challenges", status_code=status.HTTP_201_CREATED)

@@ -159,7 +159,7 @@
     const run = latestRun();
     const tabs = [
       { id: "ide", label: "Code Lab" },
-      { id: "sprint", label: "Virtual Company (NovaCart)" },
+      { id: "sprint", label: "Problem Set" },
       { id: "lab", label: "BUG-101 Lab" },
       { id: "portfolio", label: "Readiness & Portfolio" },
       { id: "mentors", label: "Multi-Agent AI (7)" },
@@ -279,6 +279,16 @@
       }
     }));
 
+    root.querySelectorAll("[data-launch-prob]").forEach((b) => b.addEventListener("click", async () => {
+      const tpl = b.dataset.launchProb;
+      ws.activeTab = "ide";
+      renderWorkspace();
+      if (window.DevSimCodeLab2 && DevSimCodeLab2.launchTemplate) {
+        try { await DevSimCodeLab2.launchTemplate(ws.personaRole || "student", tpl); setToast(`Launched ${tpl} in Code Lab.`); }
+        catch (err) { setToast(err.message, true); }
+        renderWorkspace();
+      }
+    }));
     const resetBtn = document.getElementById("ws-reset-btn");
     if (resetBtn) resetBtn.addEventListener("click", () => openResetModal(resetBtn));
     bindLabEditorEvents(root);

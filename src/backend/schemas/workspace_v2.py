@@ -17,6 +17,11 @@ TemplateKind = Literal[
     "php-starter",
     "sql-starter",
     "web-starter",
+    "prob-pagination",
+    "prob-rate-limiter",
+    "prob-lru-cache",
+    "prob-log-parser",
+    "prob-webhook-hmac",
     "blank",
 ]
 AiAssistMode = Literal["learning", "developer", "challenge"]

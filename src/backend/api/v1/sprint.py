@@ -81,8 +81,8 @@ def _to_run_out(run: TestRun, ticket_code: str, latest_hash: str) -> TestRunOut:
 
 @router.get("/sprints/current", response_model=SprintCurrentResponse)
 def get_current_sprint(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> SprintCurrentResponse:
-    """Return active NovaCart Engineering Sprint 14 board and user ticket states."""
-    org = db.scalar(select(Organization).where(Organization.name == "NovaCart Engineering"))
+    """Return active DevSim Engineering Problem Set board and user progress states."""
+    org = db.scalar(select(Organization))
     team = db.scalar(select(Team).where(Team.organization_id == org.id)) if org else None
     sprint = db.scalar(select(Sprint).where(Sprint.status == "active"))
     if not org or not sprint:

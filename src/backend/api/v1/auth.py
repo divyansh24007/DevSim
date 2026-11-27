@@ -79,7 +79,7 @@ def demo_login(payload: DemoAuthRequest, db: Session = Depends(get_db)) -> Token
     demo_map = {
         "student": ("learner@devsim.demo", "Demo Student"),
         "faculty": ("faculty@devsim.demo", "Prof. Rivera"),
-        "employer": ("employer@devsim.demo", "NovaCart Recruiter"),
+        "employer": ("employer@devsim.demo", "Engineering Recruiter"),
         "mentor": ("mentor@devsim.demo", "Staff Engineer Mentor"),
         "admin": ("admin@devsim.demo", "DevSim Admin"),
     }

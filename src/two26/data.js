@@ -58,7 +58,7 @@ const DEVSIM_TICKETS = [
   {
     id: "BUG-101",
     title: "Correct pagination offset and page bounds",
-    service: "orders-api",
+    service: "pagination-service",
     priority: "P0",
     storyPoints: 5,
     status: "ready",
@@ -67,7 +67,7 @@ const DEVSIM_TICKETS = [
     source: "seed",
     failingCheckPreview: "5 / 6 static checks failing (seed)",
     description:
-      "A service endpoint calculates the wrong offset for later pages and does not clamp page values below the first page. Edit src/services/pagination.ts and verify with static checks.",
+      "A pagination endpoint calculates the wrong offset for later pages and does not clamp page values below 1. Fix src/services/pagination.ts in BUG-101 Lab or solve the runnable Python version inside Code Lab.",
     acceptanceCriteria: [
       "Page numbers normalize to an integer of at least 1 (floor before lower-bound clamp)",
       "Offset for a normalized page is (safePage - 1) * pageSize",
@@ -78,32 +78,32 @@ const DEVSIM_TICKETS = [
   },
   {
     id: "BUG-102",
-    title: "Handle rejected promise in checkout payment webhook",
-    service: "checkout-service",
+    title: "Handle rejected promise in payment webhook handler",
+    service: "payment-service",
     priority: "P1",
     storyPoints: 3,
     status: "ready",
     supported: false,
     isDemoData: true,
     source: "seed",
-    failingCheckPreview: "Preview only",
-    description: "Seeded brownfield defect (read-only preview). Demonstrates unhandled async errors in checkout workflows.",
+    failingCheckPreview: "Preview scenario",
+    description: "Seeded brownfield problem covering unhandled async rejections in payment gateway handlers.",
     acceptanceCriteria: ["Catch rejected gateway promises, log correlation ID, and return HTTP 502 cleanly"],
     targetEvidenceDimensions: ["Debugging", "System Design"],
   },
   {
     id: "BUG-103",
-    title: "Optimize N+1 database query in customer order history",
-    service: "orders-api",
+    title: "Optimize N+1 database query in order history endpoint",
+    service: "query-engine",
     priority: "P1",
     storyPoints: 3,
     status: "investigating",
     supported: false,
     isDemoData: true,
     source: "seed",
-    failingCheckPreview: "Preview only",
-    description: "Seeded brownfield defect (read-only preview). Demonstrates inefficient DB access under checkout load.",
-    acceptanceCriteria: ["Batch order item lookups with a single indexed join query"],
+    failingCheckPreview: "Preview scenario",
+    description: "Seeded database optimization problem replacing repeated per-row queries with an indexed eager join.",
+    acceptanceCriteria: ["Batch item lookups with a single indexed join query"],
     targetEvidenceDimensions: ["System Design", "Code Quality"],
   },
   {
@@ -116,17 +116,43 @@ const DEVSIM_TICKETS = [
     supported: false,
     isDemoData: true,
     source: "seed",
-    failingCheckPreview: "Preview only",
-    description: "Seeded brownfield defect (read-only preview). Illustrates defensive engineering and edge-case testing.",
+    failingCheckPreview: "Preview scenario",
+    description: "Input validation problem enforcing non-negative discount bounds and percentage caps at billing boundary.",
     acceptanceCriteria: ["Reject negative discount amounts and out-of-range percentage bounds at boundary"],
     targetEvidenceDimensions: ["Security", "Testing"],
+  },
+  {
+    id: "PROB-105",
+    title: "Implement sliding-window API rate limiter",
+    service: "gateway-limiter",
+    priority: "P1",
+    storyPoints: 4,
+    status: "ready",
+    supported: false,
+    codeLabTemplate: "prob-rate-limiter",
+    description: "Evict expired timestamps outside the active time window before counting client requests in limiter.py.",
+    acceptanceCriteria: ["Allow requests after window expiry and block bursts exceeding max_requests"],
+    targetEvidenceDimensions: ["Problem Solving", "Security"],
+  },
+  {
+    id: "PROB-106",
+    title: "Verify HMAC webhook signatures in constant time",
+    service: "auth-gateway",
+    priority: "P1",
+    storyPoints: 4,
+    status: "ready",
+    supported: false,
+    codeLabTemplate: "prob-webhook-hmac",
+    description: "Parse sha256=<hex> signature headers safely and compare digests with hmac.compare_digest.",
+    acceptanceCriteria: ["Verify valid SHA-256 signatures and reject forged signatures without timing leaks"],
+    targetEvidenceDimensions: ["Security", "Code Quality"],
   },
 ];
 
 const DEVSIM_COMPANY = {
-  org: "NovaCart Engineering",
-  role: "Junior Backend Engineer (Virtual Internship)",
-  sprint: "Sprint 14: Fix Critical Checkout and Order-Service Issues",
+  org: "DevSim Practice Tracks",
+  role: "Software Engineering Readiness",
+  sprint: "Engineering Problem Set • Debugging, APIs, Caching & Security",
   tracks: ["Backend", "Full-Stack", "Frontend", "AI/ML", "Data", "DevOps"],
 };
 
@@ -144,27 +170,27 @@ const DEVSIM_READINESS_WEIGHTS = [
 const DEVSIM_MODULES = [
   {
     id: "lab",
-    tab: "lab",
-    title: "BROWNFIELD CODE LAB",
-    category: "4.2 • Bug Investigation IDE",
+    tab: "ide",
+    title: "MULTI-LANGUAGE CODE LAB",
+    category: "IDE • Run & Debug",
     bg: "#8FB7A9",
     accent: "#2E5E55",
     altBg: "#152522",
     image: "/two26/assets/sim-lab.jpg",
     summary:
-      "Inspect orders-api files, patch controlled defects like pagination & boundary clamping, capture snapshots, and inspect Git diffs.",
+      "Write, run, and test real projects in Monaco Editor with isolated execution, folder explorer, Git commits, and GitHub/ZIP imports.",
   },
   {
     id: "sprint",
     tab: "sprint",
-    title: "VIRTUAL COMPANY",
-    category: "4.1 • Sprints & Tracks",
+    title: "PROBLEM SET BOARD",
+    category: "Debugging, Caching & Security",
     bg: "#2E5E55",
     accent: "#F3E7D3",
     altBg: "#D6C3A3",
     image: "/two26/assets/virtual-company.jpg",
     summary:
-      "Join NovaCart Engineering in Sprint 14 ('Fix Critical Checkout and Order-Service Issues') across Ready, Investigation, Review, and Shipped.",
+      "Pick hands-on problems covering Pagination Bounds, Rate Limiting, LRU Eviction, Log P95 Aggregation, and HMAC Webhook Security.",
   },
   {
     id: "portfolio",
@@ -226,10 +252,10 @@ const DEVSIM_SHOWCASE_GALLERY = [
 ];
 
 const DEVSIM_WORKFLOW = [
-  { title: "1. Virtual Team", desc: "Join simulated NovaCart Engineering, choose a role track, and receive Sprint 14: Fix Critical Checkout & Order-Service Issues.", align: "left" },
-  { title: "2. Bug Triage", desc: "Select BUG-101, inspect story points and acceptance criteria, and move the task into Investigation.", align: "right" },
-  { title: "3. Brownfield Code", desc: "Navigate existing orders-api files, pagination specs, and seed failure notes rather than writing toy scripts from scratch.", align: "left" },
-  { title: "4. Debug & Fix", desc: "Edit calculatePaginationOffset(), inspect logs/diff, and capture a versioned workspace snapshot with SHA-256 hash.", align: "right" },
+  { title: "1. Pick a Problem", desc: "Choose a practice problem (Pagination, Rate Limiter, LRU Cache, Log Parser, HMAC Auth) or import your own GitHub/ZIP repository.", align: "left" },
+  { title: "2. Inspect Codebase", desc: "Explore nested source files, acceptance criteria, and failing unit tests inside the Code Lab IDE.", align: "right" },
+  { title: "3. Real Execution", desc: "Run code and test suites in an isolated sandbox via the Run tab with custom stdin input and clear exit diagnostics.", align: "left" },
+  { title: "4. Debug & Fix", desc: "Patch logic in Monaco Editor, compare Git diffs against HEAD, and validate every boundary case cleanly.", align: "right" },
   { title: "5. Tests & Mentor", desc: "Run deterministic static checks alongside 4-stage Socratic hints—teaching learners to verify code instead of guessing.", align: "left" },
   { title: "6. PR Review", desc: "Submit pull request PR-101 with technical summary and reflection for structured AI/automated review.", align: "right" },
   { title: "7. Readiness & Viva", desc: "Update the 8-dimension competency portfolio and answer Independent Engineering Challenge prompts to prove mastery.", align: "center" },
@@ -274,12 +300,12 @@ const DEVSIM_FAQS = [
     a: "CS graduates often excel at theory and isolated greenfield exercises yet struggle with brownfield engineering: unfamiliar repos, ambiguous specs, debugging logs, Git pull requests, edge-case testing, and verifying AI-generated code.",
   },
   {
-    q: "How does the Virtual Software Company work?",
-    a: "Learners enter a simulated engineering organization, pick a career track (Backend, Full-Stack, Frontend, AI/ML, Data, DevOps), and join a sprint such as 'Fix Critical Checkout and Order-Service Issues'.",
+    q: "How do DevSim Engineering Problems work?",
+    a: "Learners pick from practical backend, algorithm, and security problems (or import their own GitHub/ZIP project), fix failing tests inside the Code Lab IDE, commit via Git, and build an evidence-backed Readiness Portfolio.",
   },
   {
-    q: "What happens inside the Example E-Commerce Hackathon Scenario?",
-    a: "Learners investigate a seeded checkout & order-service repo containing realistic bugs: an off-by-one pagination defect (BUG-101 interactive), unhandled promise rejections (BUG-102), N+1 queries (BUG-103), and validation gaps (BUG-104).",
+    q: "What kinds of coding problems can I solve inside Code Lab?",
+    a: "Beyond BUG-101 pagination, Code Lab includes runnable problem suites for Sliding-Window Rate Limiting, LRU Cache Eviction, Structured Log P95 Parsing, and Constant-Time HMAC Webhook Verification—plus 13 starter templates across multiple languages.",
   },
   {
     q: "What are the 7 specialized AI engineering roles?",
@@ -347,7 +373,7 @@ const DEVSIM_SEED_LOGS = [
   { ts: "14:02:14.412Z", level: "WARN", reqId: "req_8f2a", msg: "GET /api/orders?page=2.9&pageSize=10 -> non-integer offset=29 skipped page 2 window" },
   { ts: "14:02:18.105Z", level: "ERROR", reqId: "req_4d71", msg: "GET /api/orders?page=0&pageSize=10 -> returned offset=0 ONLY accidentally with safePage=0 (spec violation)" },
   { ts: "14:02:23.620Z", level: "INFO", reqId: "req_7c19", msg: "GET /api/orders?page=1&pageSize=10 -> offset=10 masked first 10 customer orders (OFF_BY_ONE)" },
-  { ts: "14:02:30.008Z", level: "INFO", reqId: "req_1e55", msg: "Worker health ok • orders-api awaiting BUG-101 fix on src/services/pagination.ts" },
+  { ts: "14:02:30.008Z", level: "INFO", reqId: "req_1e55", msg: "Worker health ok • pagination-service awaiting BUG-101 fix on src/services/pagination.ts" },
 ];
 
 const DEVSIM_P1_DATA = {
@@ -363,7 +389,7 @@ const DEVSIM_P1_DATA = {
   community: [
     { id: "c1", track: "Backend", author: "AI Technical Mentor (Scripted)", title: "Viva Prompt 1: Why floor fractional page inputs before lower-bound clamping?", body: "If page = 0.8 or -0.5, flooring first guarantees integer normalization (0 or -1) before Math.max(1, ...) lifts both cleanly to page 1.", source: "seed" },
     { id: "c2", track: "Testing", author: "AI QA Engineer (Scripted)", title: "Viva Prompt 2: How do deterministic checks pair with AI code review?", body: "Automated tests verify objective pass/fail invariants; AI feedback remains advisory on style, structure, and edge-case thinking.", source: "seed" },
-    { id: "c3", track: "Systems", author: "Demo Learner Note", title: "Next sprint targets after BUG-101", body: "Once off-by-one pagination is verified, inspect unhandled promise rejection in checkout-service (BUG-102) and N+1 SQL in orders-api (BUG-103).", source: "seed" },
+    { id: "c3", track: "Systems", author: "Demo Learner Note", title: "Next practice targets after BUG-101", body: "Once off-by-one pagination is verified, launch the Rate Limiter, LRU Cache, Log Parser, or HMAC Webhook problems in Code Lab.", source: "seed" },
   ],
   faculty: [
     { id: "DEMO-STU-01", cohort: "CS-301 Software Eng (Sample)", completedDemoPr: "BUG-101 Investigating", focusDimension: "Debugging (20%)" },
