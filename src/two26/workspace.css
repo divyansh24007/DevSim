@@ -279,4 +279,8 @@
   background: #dceae4; border: 1px solid #2e5e55; color: #152522; font-size: 12px; font-weight: 600;
 }
 .ws-toast.is-err { background: var(--err-bg); border-color: var(--err-ink); color: var(--err-ink); }
+.lab-monaco-host { display: none; width: 100%; height: 340px; }
+.lab-editor-wrap.has-monaco .lab-monaco-host { display: block; }
+.lab-editor-wrap.has-monaco .lab-gutter,
+.lab-editor-wrap.has-monaco .lab-code-stage { display: none; }
 @media (max-width: 980px) { .lab-probe-grid { grid-template-columns: 1fr; } }

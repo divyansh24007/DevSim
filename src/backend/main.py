@@ -3,10 +3,12 @@
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
-from fastapi import FastAPI
+from uuid import uuid4
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 
 from src.backend.api.v1 import api_router
 from src.backend.core.config import get_settings
@@ -47,10 +49,26 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def attach_request_id(request: Request, call_next):
+        req_id = request.headers.get("X-Request-ID") or uuid4().hex[:12]
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = req_id
+        return response
+
     @app.get("/healthz", tags=["health"])
     @app.get("/api/v1/healthz", tags=["health"])
     def healthcheck() -> dict:
         return {"status": "ok", "service": "devsim-api", "env": settings.env, "vercel": bool(os.environ.get("VERCEL"))}
+
+    @app.get("/api/v1/readyz", tags=["health"])
+    def readiness_check() -> dict:
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT 1"))
+            return {"status": "ready", "database": "connected"}
+        finally:
+            db.close()
 
     app.include_router(api_router)
     if _TWO26_DIR.is_dir():

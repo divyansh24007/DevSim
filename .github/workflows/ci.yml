@@ -1,0 +1,35 @@
+name: DevSim CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt pytest
+      - name: Run FastAPI integration & security tests
+        run: pytest -v tests/backend/test_devsim_api.py
+
+  frontend-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Verify frontend JS syntax
+        run: |
+          for f in src/two26/*.js; do
+            node --check "$f"
+          done
+      - name: Verify Vercel static asset preparation
+        run: node scripts/prepare_vercel.mjs

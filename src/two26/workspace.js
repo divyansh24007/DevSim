@@ -19,6 +19,8 @@
   let labViewMode = "editor";
   let isBusyRunning = false;
   let backendBooted = false;
+  let monacoInstance = null;
+  let monacoLoadPromise = null;
 
   const latestSnapshot = () => ws.snapshots[ws.snapshots.length - 1];
   const latestRun = () => ws.runs[ws.runs.length - 1] || null;
@@ -291,6 +293,12 @@
     ws.activeFile = "src/services/pagination.ts";
     labViewMode = "editor";
     openFileTab("src/services/pagination.ts");
+    if (monacoInstance) {
+      monacoInstance.revealLineInCenter(lineNumber);
+      monacoInstance.setPosition({ lineNumber, column: 1 });
+      monacoInstance.focus();
+      return;
+    }
     const ed = document.getElementById("lab-editor");
     if (!ed) return;
     const lines = ed.value.split("\n");
@@ -350,6 +358,93 @@
     if (ti) ti.focus();
   }
 
+  function ensureMonacoLoaded() {
+    if (window.monaco && window.monaco.editor) return Promise.resolve(window.monaco);
+    if (monacoLoadPromise) return monacoLoadPromise;
+    monacoLoadPromise = new Promise((resolve) => {
+      const base = "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs";
+      const s = document.createElement("script");
+      s.src = `${base}/loader.js`;
+      s.async = true;
+      const timer = setTimeout(() => resolve(null), 6000);
+      s.onload = () => {
+        if (!window.require) { clearTimeout(timer); resolve(null); return; }
+        window.require.config({ paths: { vs: base } });
+        window.require(["vs/editor/editor.main"], () => {
+          clearTimeout(timer);
+          if (window.monaco && window.monaco.editor) {
+            window.monaco.editor.defineTheme("devsim-teal", {
+              base: "vs-dark",
+              inherit: true,
+              rules: [{ token: "comment", foreground: "7e9c92" }],
+              colors: { "editor.background": "#0f1c19", "editorLineNumber.foreground": "#5d7d74", "editorLineNumber.activeForeground": "#9cdbc4" },
+            });
+          }
+          resolve(window.monaco || null);
+        }, () => { clearTimeout(timer); resolve(null); });
+      };
+      s.onerror = () => { clearTimeout(timer); resolve(null); };
+      document.head.appendChild(s);
+    });
+    return monacoLoadPromise;
+  }
+
+  function syncMonacoMarkers(monaco, model, value) {
+    if (!monaco || !model || ws.activeFile !== "src/services/pagination.ts") return;
+    const diags = detectBufferDiagnostics(value);
+    monaco.editor.setModelMarkers(model, "devsim-lint", diags.map((d) => ({
+      severity: d.severity === "error" ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
+      message: d.message,
+      startLineNumber: d.line,
+      startColumn: 1,
+      endLineNumber: d.line,
+      endColumn: Math.max(2, model.getLineLength(d.line) + 1),
+    })));
+  }
+
+  function mountMonacoIfAvailable(syncLabPanels) {
+    const wrap = document.getElementById("lab-editor-wrap");
+    const host = document.getElementById("lab-monaco-host");
+    if (!wrap || !host) return;
+    if (monacoInstance) { monacoInstance.dispose(); monacoInstance = null; }
+    ensureMonacoLoaded().then((monaco) => {
+      if (!monaco || !document.body.contains(host)) return;
+      const isEditable = ws.activeFile === "src/services/pagination.ts";
+      const snap = latestSnapshot();
+      const val = isEditable ? ws.currentBuffer : (snap.files[ws.activeFile] || DEVSIM_SEED_FILES[ws.activeFile] || "");
+      const lang = ws.activeFile.endsWith(".md") ? "markdown" : "typescript";
+      wrap.classList.add("has-monaco");
+      monacoInstance = monaco.editor.create(host, {
+        value: val,
+        language: lang,
+        theme: "devsim-teal",
+        readOnly: !isEditable,
+        fontSize: ws.editorFontSize || 13,
+        fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+        wordWrap: ws.editorWordWrap ? "on" : "off",
+        minimap: { enabled: !!ws.editorMinimap },
+        automaticLayout: true,
+        scrollBeyondLastLine: false,
+        folding: true,
+        bracketPairColorization: { enabled: true },
+        tabSize: 2,
+      });
+      const model = monacoInstance.getModel();
+      syncMonacoMarkers(monaco, model, val);
+      monacoInstance.onDidChangeModelContent(() => {
+        if (ws.activeFile !== "src/services/pagination.ts") return;
+        const nextVal = monacoInstance.getValue();
+        ws.currentBuffer = nextVal;
+        syncMonacoMarkers(monaco, model, nextVal);
+        syncLabPanels(nextVal);
+      });
+      monacoInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, async () => {
+        await saveCurrentSnapshot(); setToast("Snapshot saved cleanly."); renderWorkspace();
+      });
+      monacoInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyR, () => handleRunChecks());
+    });
+  }
+
   function bindLabEditorEvents(root) {
     const editor = document.getElementById("lab-editor");
     const gutter = document.getElementById("lab-gutter");
@@ -357,6 +452,30 @@
     const updateProbeSlot = () => {
       const slot = document.getElementById("probe-result-slot");
       if (slot) slot.innerHTML = DevSimViews.renderProbeResultHtml(ws.currentBuffer, ws.probePage, ws.probeSize);
+    };
+    const syncLabPanels = (val) => {
+      const diags = detectBufferDiagnostics(val);
+      const snap = latestSnapshot(), run = latestRun(), dirty = isDirty(), current = isRunCurrent(run);
+      const db = document.getElementById("lab-dirty-badge"), sb = document.getElementById("lab-run-status-badge"), pb = document.getElementById("open-pr-modal-btn");
+      if (db) { db.className = `ws-badge ${dirty ? "badge-warn" : "badge-ok"}`; db.textContent = dirty ? "Unsaved edit (dirty)" : `Saved v${snap.version} (${snap.contentHash})`; }
+      if (sb) { sb.className = `ws-badge ${!current ? "badge-warn" : run.status === "passed" ? "badge-ok" : "badge-err"}`; sb.textContent = !current ? "⚠ Stale — rerun after saving" : run.status === "passed" ? "✓ All checks passed" : `✖ ${run.failedCount} check(s) failing`; }
+      if (pb) { const ok = !ws.submittedPr && current && run && run.status !== "error"; pb.disabled = !ok; pb.classList.toggle("ws-pr-unlocked", ok); }
+      const diagBox = document.getElementById("lab-diag-box");
+      if (diagBox) {
+        diagBox.innerHTML = `<div class="lab-explorer-label" style="margin-bottom:4px;">LIVE DIAGNOSTICS (${diags.length})</div>` +
+          (diags.length === 0 ? `<div style="font-size:11px;color:#7cf0b4;">✓ No structural defects detected in pagination.ts</div>` : diags.map((d) => `<button type="button" class="lab-diag-item is-${d.severity}" data-jump-line="${d.line}"><span class="mono">L${d.line}:</span> ${escHtml(d.message)}</button>`).join(""));
+        diagBox.querySelectorAll("[data-jump-line]").forEach((btn) => btn.addEventListener("click", () => jumpToEditorLine(Number(btn.dataset.jumpLine))));
+      }
+      const guideList = document.getElementById("lab-guide-list");
+      if (guideList) {
+        const fl = (simulatePaginationProbe(val, 2.9, 10).flags) || {};
+        guideList.innerHTML = `
+          <li class="${fl.hasFloor ? "is-done" : ""}"><span>${fl.hasFloor ? "✓" : "1."}</span><span>Floor fractional pages first (<code>Math.floor</code>)</span></li>
+          <li class="${fl.hasClamp ? "is-done" : ""}"><span>${fl.hasClamp ? "✓" : "2."}</span><span>Clamp lower bound to <code>&gt;= 1</code></span></li>
+          <li class="${fl.offsetUsesMinusOne ? "is-done" : ""}"><span>${fl.offsetUsesMinusOne ? "✓" : "3."}</span><span>Shift 1-based offset <code>(safePage - 1) * pageSize</code></span></li>`;
+      }
+      updateProbeSlot();
+      return diags;
     };
     if (editor && gutter) {
       gutter.addEventListener("click", (e) => {
@@ -371,7 +490,7 @@
         if (ws.activeFile !== "src/services/pagination.ts") return;
         ws.currentBuffer = editor.value;
         if (highlight) highlight.innerHTML = highlightCodeToHtml(editor.value, ws.activeFile);
-        const diags = detectBufferDiagnostics(editor.value);
+        const diags = syncLabPanels(editor.value);
         const diagMap = {};
         diags.forEach((d) => { if (!diagMap[d.line]) diagMap[d.line] = d; });
         gutter.innerHTML = Array.from({ length: Math.max(14, editor.value.split("\n").length) }, (_, i) => {
@@ -379,26 +498,6 @@
           const d = diagMap[ln];
           return `<div class="lab-gutter-ln ${d ? `has-${d.severity}` : ""}" ${d ? `title="${escHtml(d.message)}" data-jump-line="${ln}"` : ""}>${d ? `<span class="lab-gutter-dot"></span>` : ""}${ln}</div>`;
         }).join("");
-        const snap = latestSnapshot(), run = latestRun(), dirty = isDirty(), current = isRunCurrent(run);
-        const db = document.getElementById("lab-dirty-badge"), sb = document.getElementById("lab-run-status-badge"), pb = document.getElementById("open-pr-modal-btn");
-        if (db) { db.className = `ws-badge ${dirty ? "badge-warn" : "badge-ok"}`; db.textContent = dirty ? "Unsaved edit (dirty)" : `Saved v${snap.version} (${snap.contentHash})`; }
-        if (sb) { sb.className = `ws-badge ${!current ? "badge-warn" : run.status === "passed" ? "badge-ok" : "badge-err"}`; sb.textContent = !current ? "⚠ Stale — rerun after saving" : run.status === "passed" ? "✓ All checks passed" : `✖ ${run.failedCount} check(s) failing`; }
-        if (pb) { const ok = !ws.submittedPr && current && run && run.status !== "error"; pb.disabled = !ok; pb.classList.toggle("ws-pr-unlocked", ok); }
-        const diagBox = document.getElementById("lab-diag-box");
-        if (diagBox) {
-          diagBox.innerHTML = `<div class="lab-explorer-label" style="margin-bottom:4px;">LIVE DIAGNOSTICS (${diags.length})</div>` +
-            (diags.length === 0 ? `<div style="font-size:11px;color:#7cf0b4;">✓ No structural defects detected in pagination.ts</div>` : diags.map((d) => `<button type="button" class="lab-diag-item is-${d.severity}" data-jump-line="${d.line}"><span class="mono">L${d.line}:</span> ${escHtml(d.message)}</button>`).join(""));
-          diagBox.querySelectorAll("[data-jump-line]").forEach((btn) => btn.addEventListener("click", () => jumpToEditorLine(Number(btn.dataset.jumpLine))));
-        }
-        const guideList = document.getElementById("lab-guide-list");
-        if (guideList) {
-          const fl = (simulatePaginationProbe(editor.value, 2.9, 10).flags) || {};
-          guideList.innerHTML = `
-            <li class="${fl.hasFloor ? "is-done" : ""}"><span>${fl.hasFloor ? "✓" : "1."}</span><span>Floor fractional pages first (<code>Math.floor</code>)</span></li>
-            <li class="${fl.hasClamp ? "is-done" : ""}"><span>${fl.hasClamp ? "✓" : "2."}</span><span>Clamp lower bound to <code>&gt;= 1</code></span></li>
-            <li class="${fl.offsetUsesMinusOne ? "is-done" : ""}"><span>${fl.offsetUsesMinusOne ? "✓" : "3."}</span><span>Shift 1-based offset <code>(safePage - 1) * pageSize</code></span></li>`;
-        }
-        updateProbeSlot();
       });
       editor.addEventListener("keydown", async (e) => {
         if (e.key === "Tab" && ws.activeFile === "src/services/pagination.ts") {
@@ -448,6 +547,9 @@
     }));
     const wrapBtn = document.getElementById("lab-wrap-btn");
     if (wrapBtn) wrapBtn.addEventListener("click", () => { ws.editorWordWrap = !ws.editorWordWrap; renderWorkspace(); });
+    const minimapBtn = document.getElementById("lab-minimap-btn");
+    if (minimapBtn) minimapBtn.addEventListener("click", () => { ws.editorMinimap = !ws.editorMinimap; renderWorkspace(); });
+    mountMonacoIfAvailable(syncLabPanels);
     const expandBtn = document.getElementById("lab-expand-console-btn");
     if (expandBtn) expandBtn.addEventListener("click", () => { ws.labConsoleExpanded = !ws.labConsoleExpanded; renderWorkspace(); });
     root.querySelectorAll("[data-log-filter]").forEach((b) => b.addEventListener("click", () => { ws.labLogFilter = b.dataset.logFilter; renderWorkspace(); }));

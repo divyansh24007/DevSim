@@ -1,14 +1,123 @@
-"""Deterministic static AST/structural exercise checker, snapshot hasher, and path guards.
+"""Deterministic static AST + safe behavioral exercise checker, snapshot hasher, and path guards.
 
 Strictly prohibits eval(), exec(), or dynamic runtime execution of untrusted learner code.
 """
 
+import ast
 import difflib
 import hashlib
+import math
+import operator
 import re
 from fastapi import HTTPException, status
 
-CHECKER_VERSION = "static-ast-2.0.0"
+CHECKER_VERSION = "ast-behavioral-2.1.0"
+
+_SAFE_BINOPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+}
+_SAFE_UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg, ast.Not: operator.not_}
+_SAFE_CMP = {
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+}
+_SAFE_FUNCS = {
+    "__floor": math.floor,
+    "__trunc": math.trunc,
+    "__ceil": math.ceil,
+    "__round": round,
+    "__max": max,
+    "__min": min,
+}
+
+
+def _ts_expr_to_py(expr: str) -> str:
+    """Translate simple TS math/ternary expressions into Python syntax for AST evaluation."""
+    s = expr.strip()
+    s = re.sub(r"\bMath\.floor\b", "__floor", s)
+    s = re.sub(r"\bMath\.trunc\b", "__trunc", s)
+    s = re.sub(r"\bMath\.ceil\b", "__ceil", s)
+    s = re.sub(r"\bMath\.round\b", "__round", s)
+    s = re.sub(r"\bMath\.max\b", "__max", s)
+    s = re.sub(r"\bMath\.min\b", "__min", s)
+    s = s.replace("===", "==").replace("!==", "!=").replace("&&", " and ").replace("||", " or ")
+    if "?" in s and ":" in s:
+        m = re.match(r"^(.+?)\?(.+?):(.+)$", s)
+        if m:
+            s = f"({m.group(2).strip()}) if ({m.group(1).strip()}) else ({m.group(3).strip()})"
+    return s
+
+
+def _eval_safe_ast(node: ast.AST, env: dict[str, float]) -> float | bool:
+    if isinstance(node, ast.Expression):
+        return _eval_safe_ast(node.body, env)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float, bool)):
+        return node.value
+    if isinstance(node, ast.Name):
+        if node.id in env:
+            return env[node.id]
+        raise ValueError(f"Unknown identifier: {node.id}")
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARY:
+        return _SAFE_UNARY[type(node.op)](_eval_safe_ast(node.operand, env))
+    if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BINOPS:
+        return _SAFE_BINOPS[type(node.op)](_eval_safe_ast(node.left, env), _eval_safe_ast(node.right, env))
+    if isinstance(node, ast.BoolOp):
+        vals = [_eval_safe_ast(v, env) for v in node.values]
+        return all(vals) if isinstance(node.op, ast.And) else any(vals)
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in _SAFE_CMP:
+        return _SAFE_CMP[type(node.ops[0])](_eval_safe_ast(node.left, env), _eval_safe_ast(node.comparators[0], env))
+    if isinstance(node, ast.IfExp):
+        return _eval_safe_ast(node.body, env) if _eval_safe_ast(node.test, env) else _eval_safe_ast(node.orelse, env)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _SAFE_FUNCS:
+        args = [_eval_safe_ast(a, env) for a in node.args]
+        return _SAFE_FUNCS[node.func.id](*args)
+    raise ValueError("Unsupported AST node")
+
+
+def _simulate_ts_pagination(code: str, page: float, page_size: float) -> dict[str, float] | None:
+    """Safely simulate calculatePaginationOffset(page, pageSize) via whitelisted Python AST."""
+    fn_match = re.search(r"function\s+calculatePaginationOffset\s*\([^)]*\)[^{]*\{([\s\S]*)\}", code)
+    if not fn_match:
+        return None
+    body = fn_match.group(1)
+    env: dict[str, float] = {"page": float(page), "pageSize": float(page_size)}
+    try:
+        for raw_stmt in body.split(";"):
+            stmt = raw_stmt.strip()
+            if not stmt or stmt.startswith("if"):
+                continue
+            assign_m = re.match(r"^(?:const|let|var)\s+([a-zA-Z_$][\w$]*)(?:\s*:\s*[^=]+)?\s*=\s*(.+)$", stmt)
+            if assign_m:
+                var_name, rhs = assign_m.group(1), assign_m.group(2)
+                tree = ast.parse(_ts_expr_to_py(rhs), mode="eval")
+                env[var_name] = float(_eval_safe_ast(tree, env))
+                continue
+            ret_m = re.match(r"^return\s*\{([\s\S]+)\}$", stmt)
+            if ret_m:
+                out: dict[str, float] = {}
+                for part in ret_m.group(1).split(","):
+                    p = part.strip()
+                    if not p:
+                        continue
+                    if ":" in p:
+                        k, v = p.split(":", 1)
+                        tree = ast.parse(_ts_expr_to_py(v), mode="eval")
+                        out[k.strip()] = float(_eval_safe_ast(tree, env))
+                    elif p in env:
+                        out[p] = env[p]
+                return out
+    except Exception:
+        return None
+    return None
 
 
 def compute_content_hash(files: dict[str, str]) -> str:
@@ -160,22 +269,36 @@ def run_bug_101_static_checks(files: dict[str, str], seed_files: dict[str, str])
             "failed_count": 0,
         }
 
-    has_floor = bool(re.search(r"Math\.(?:floor|trunc)\s*\(\s*page\s*\)|parseInt\s*\(\s*String\(\s*page\s*\)", code)) and not bool(
-        re.search(r"Math\.(?:round|ceil)\s*\(\s*page\s*\)", code)
+    sim_1 = _simulate_ts_pagination(code, 1, 10)
+    sim_2 = _simulate_ts_pagination(code, 2, 10)
+    sim_frac = _simulate_ts_pagination(code, 2.9, 10)
+    sim_zero = _simulate_ts_pagination(code, 0, 10)
+    sim_neg = _simulate_ts_pagination(code, -3, 10)
+    sim_neg_frac = _simulate_ts_pagination(code, -0.5, 10)
+    beh_ok = all(s is not None and "offset" in s and "safePage" in s for s in (sim_1, sim_2, sim_frac, sim_zero, sim_neg, sim_neg_frac))
+
+    has_floor = (
+        sim_frac["safePage"] == 2 and sim_frac["offset"] == 10 and sim_neg_frac["safePage"] == 1
+        if beh_ok
+        else bool(re.search(r"Math\.(?:floor|trunc)\s*\(\s*page\s*\)|parseInt\s*\(\s*String\(\s*page\s*\)", code))
+        and not bool(re.search(r"Math\.(?:round|ceil)\s*\(\s*page\s*\)", code))
     )
-    has_clamp = bool(
-        re.search(
-            r"Math\.max\s*\(\s*1\s*,|Math\.max\s*\([^,]+,\s*1\s*\)|<\s*1\s*\?\s*1\s*:|<=\s*0\s*\?\s*1\s*:",
-            code,
-        )
+    has_clamp = (
+        sim_zero["safePage"] == 1 and sim_zero["offset"] == 0 and sim_neg["safePage"] == 1 and sim_neg["offset"] == 0
+        if beh_ok
+        else bool(re.search(r"Math\.max\s*\(\s*1\s*,|Math\.max\s*\([^,]+,\s*1\s*\)|<\s*1\s*\?\s*1\s*:|<=\s*0\s*\?\s*1\s*:", code))
     )
     safe_var_match = re.search(r"(?:const|let)\s+([a-zA-Z_$][\w$]*)\s*=\s*[^;\n]*(?:Math\.max|<\s*1|<=\s*0)", code)
     safe_var = safe_var_match.group(1) if safe_var_match else "safePage"
-    offset_minus_one = bool(
-        re.search(rf"\(\s*{re.escape(safe_var)}\s*-\s*1\s*\)\s*\*\s*pageSize", code)
-        or re.search(rf"pageSize\s*\*\s*\(\s*{re.escape(safe_var)}\s*-\s*1\s*\)", code)
-        or re.search(rf"{re.escape(safe_var)}\s*\*\s*pageSize\s*-\s*pageSize", code)
-        or re.search(r"\(\s*page\s*-\s*1\s*\)\s*\*\s*pageSize", code)
+    offset_minus_one = (
+        sim_1["offset"] == 0 and sim_2["offset"] == 10
+        if beh_ok
+        else bool(
+            re.search(rf"\(\s*{re.escape(safe_var)}\s*-\s*1\s*\)\s*\*\s*pageSize", code)
+            or re.search(rf"pageSize\s*\*\s*\(\s*{re.escape(safe_var)}\s*-\s*1\s*\)", code)
+            or re.search(rf"{re.escape(safe_var)}\s*\*\s*pageSize\s*-\s*pageSize", code)
+            or re.search(r"\(\s*page\s*-\s*1\s*\)\s*\*\s*pageSize", code)
+        )
     )
     readonly_intact = (
         files.get("src/services/pagination.test.ts") == seed_files.get("src/services/pagination.test.ts")
@@ -183,42 +306,46 @@ def run_bug_101_static_checks(files: dict[str, str], seed_files: dict[str, str])
         and (seed_files.get("src/routes/ordersController.ts") is None or files.get("src/routes/ordersController.ts") == seed_files.get("src/routes/ordersController.ts"))
     )
 
+    frac_detail = f" (got safePage={sim_frac['safePage']}, offset={sim_frac['offset']} for page=2.9)" if beh_ok and not has_floor else ""
+    clamp_detail = f" (got safePage={sim_neg['safePage']}, offset={sim_neg['offset']} for page=-3)" if beh_ok and not has_clamp else ""
+    p1_detail = f" (got offset={sim_1['offset']} for page=1)" if beh_ok and sim_1["offset"] != 0 else ""
+
     checks = [
         {
             "id": "normalizes_page_to_integer",
             "name": "normalizes_page_to_integer",
             "status": "passed" if has_floor else "failed",
-            "explanation": "Integer normalization matched (Math.floor / Math.trunc)." if has_floor else "Expected fractional pages floored prior to clamping.",
+            "explanation": ("Behavioral + AST check passed: page=2.9 -> safePage=2, page=-0.5 -> safePage=1." if beh_ok else "Integer normalization matched (Math.floor / Math.trunc).") if has_floor else f"Expected fractional pages floored prior to clamping{frac_detail}.",
         },
         {
             "id": "clamps_page_to_minimum_one",
             "name": "clamps_page_to_minimum_one",
             "status": "passed" if has_clamp else "failed",
-            "explanation": "Lower-bound clamp ensures safePage >= 1." if has_clamp else "Expected values < 1 clamped safely to 1.",
+            "explanation": ("Behavioral + AST check passed: page=0 and page=-3 clamp to safePage=1." if beh_ok else "Lower-bound clamp ensures safePage >= 1.") if has_clamp else f"Expected values < 1 clamped safely to 1{clamp_detail}.",
         },
         {
             "id": "uses_one_based_page_offset",
             "name": "uses_one_based_page_offset",
             "status": "passed" if offset_minus_one else "failed",
-            "explanation": "Formula computes (safePage - 1) * pageSize." if offset_minus_one else "Expected (safePage - 1) * pageSize offset calculation.",
+            "explanation": "Formula computes 1-based offset (safePage - 1) * pageSize." if offset_minus_one else "Expected (safePage - 1) * pageSize offset calculation.",
         },
         {
             "id": "handles_page_one_as_zero_offset",
             "name": "handles_page_one_as_zero_offset",
             "status": "passed" if (offset_minus_one and has_clamp) else "failed",
-            "explanation": "Page 1 evaluates structurally to offset 0." if (offset_minus_one and has_clamp) else "Starter formula multiplies page directly without clamp and -1 shift.",
+            "explanation": "Page 1 evaluates to offset 0." if (offset_minus_one and has_clamp) else f"Starter formula multiplies page directly without clamp and -1 shift{p1_detail}.",
         },
         {
             "id": "advances_page_two_by_page_size",
             "name": "advances_page_two_by_page_size",
             "status": "passed" if (offset_minus_one and has_floor) else "failed",
-            "explanation": "Normalized page 2 advances offset by exactly pageSize." if (offset_minus_one and has_floor) else "Requires floored page and (safePage - 1) * pageSize.",
+            "explanation": "Normalized page 2 advances offset by exactly pageSize (10)." if (offset_minus_one and has_floor) else "Requires floored page and (safePage - 1) * pageSize.",
         },
         {
             "id": "does_not_modify_unrelated_files",
             "name": "does_not_modify_unrelated_files",
             "status": "passed" if readonly_intact else "failed",
-            "explanation": "Read-only test suite and README preserved." if readonly_intact else "Unexpected edit to read-only file.",
+            "explanation": "Read-only test suite, caller route, and README preserved." if readonly_intact else "Unexpected edit to read-only file.",
         },
     ]
     passed = sum(1 for c in checks if c["status"] == "passed")

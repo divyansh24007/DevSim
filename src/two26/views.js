@@ -566,6 +566,7 @@ window.DevSimViews = (function () {
                 <button type="button" class="lab-mode-btn" data-editor-font="1" title="Larger font">A+</button>
               </div>
               <button type="button" class="lab-mode-btn ${ws.editorWordWrap ? "is-active" : ""}" id="lab-wrap-btn" style="border:1px solid #2c4a44;">Wrap</button>
+              <button type="button" class="lab-mode-btn ${ws.editorMinimap ? "is-active" : ""}" id="lab-minimap-btn" style="border:1px solid #2c4a44;" title="Toggle Monaco minimap">Map</button>
               <div class="lab-mode-seg" role="group" aria-label="Editor view mode">
                 <button type="button" class="lab-mode-btn ${labViewMode === "editor" ? "is-active" : ""}" data-lab-mode="editor">Code</button>
                 <button type="button" class="lab-mode-btn ${labViewMode === "diff" ? "is-active" : ""}" data-lab-mode="diff">Diff</button>
@@ -575,7 +576,8 @@ window.DevSimViews = (function () {
           ${
             labViewMode === "diff"
               ? `<pre class="mono" style="margin:0;padding:14px;height:316px;overflow:auto;font-size:${fontSize}px;line-height:${lineHeight}px;">${diffRows.map((r) => `<span style="display:block;color:${r.kind === "add" ? "#6be5a4" : r.kind === "del" ? "#ff8b8b" : "#9db3ac"}">${escHtml(r.text)}</span>`).join("")}</pre>`
-              : `<div class="lab-editor-wrap" style="--ed-fs:${fontSize}px;--ed-lh:${lineHeight}px;">
+              : `<div id="lab-editor-wrap" class="lab-editor-wrap" style="--ed-fs:${fontSize}px;--ed-lh:${lineHeight}px;">
+                  <div id="lab-monaco-host" class="lab-monaco-host" aria-label="Monaco TypeScript code editor"></div>
                   <div id="lab-gutter" class="lab-gutter" aria-hidden="true">${gutter}</div>
                   <div class="lab-code-stage ${ws.editorWordWrap ? "is-wrap" : ""}">
                     <pre id="lab-highlight" class="lab-highlight" aria-hidden="true">${highlightCodeToHtml(shownText, ws.activeFile)}</pre>

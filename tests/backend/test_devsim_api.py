@@ -291,3 +291,26 @@ def test_seven_ai_roles_privacy_rbac_and_rate_limit(client: TestClient):
     # GDPR delete removes caller and invalidates old token cleanly
     assert client.delete("/api/v1/users/me", headers=stu_hdr).json()["deleted"] is True
     assert client.get("/api/v1/auth/me", headers=stu_hdr).status_code == 401
+
+
+def test_readiness_probe_request_id_and_behavioral_checker(client: TestClient):
+    ready = client.get("/api/v1/readyz")
+    assert ready.status_code == 200
+    assert ready.json()["database"] == "connected"
+    assert "X-Request-ID" in ready.headers
+
+    from src.backend.services.checker import run_bug_101_static_checks
+
+    bad_round = {
+        "src/services/pagination.ts": (
+            "export function calculatePaginationOffset(page: number, pageSize: number) {\n"
+            "  const safePage = Math.max(1, Math.round(page));\n"
+            "  const offset = (safePage - 1) * pageSize;\n"
+            "  return { safePage, offset, limit: pageSize };\n"
+            "}\n"
+        )
+    }
+    res = run_bug_101_static_checks(bad_round, bad_round)
+    assert res["status"] == "failed"
+    floor_chk = next(c for c in res["checks"] if c["id"] == "normalizes_page_to_integer")
+    assert floor_chk["status"] == "failed"

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from src.backend.core.config import get_settings
 from src.backend.core.security import create_access_token, get_current_user, hash_password, verify_password
 from src.backend.db.models import (
     AuditLog,
@@ -71,7 +72,10 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
 
 @router.post("/auth/demo", response_model=TokenResponse)
 def demo_login(payload: DemoAuthRequest, db: Session = Depends(get_db)) -> TokenResponse:
-    """Issue a token for a seeded demo persona without external OAuth setup."""
+    """Issue a token for a seeded demo persona when enabled (disabled in strict production)."""
+    settings = get_settings()
+    if settings.is_production and not settings.allow_demo_auth:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Demo login is disabled in production")
     demo_map = {
         "student": ("learner@devsim.demo", "Demo Student"),
         "faculty": ("faculty@devsim.demo", "Prof. Rivera"),

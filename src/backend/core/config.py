@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     app_name: str = "DevSim API"
     env: str = "development"
+    allow_demo_auth: bool = True
     database_url: str = ""
     jwt_secret: str = "devsim-local-dev-secret-change-me-32chars"
     jwt_expire_minutes: int = 1440
@@ -28,10 +29,16 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="DEVSIM_", extra="ignore")
 
+    @property
+    def is_production(self) -> bool:
+        return self.env.lower() == "production"
+
     @model_validator(mode="after")
     def _populate_database_url(self) -> "Settings":
         if not self.database_url:
             self.database_url = _default_database_url()
+        if self.is_production and self.jwt_secret == "devsim-local-dev-secret-change-me-32chars" and not os.environ.get("VERCEL"):
+            raise ValueError("DEVSIM_JWT_SECRET must be overridden when DEVSIM_ENV=production")
         return self
 
     @property
