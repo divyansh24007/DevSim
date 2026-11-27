@@ -89,6 +89,7 @@
         <div class="slider-meta">
           <span class="mono slider-step-num">${g.step}</span>
           <span class="slider-cap-title">${g.caption}</span>
+          <span class="slider-cap-arrow" aria-hidden="true">↗</span>
         </div>
       </div>`;
 

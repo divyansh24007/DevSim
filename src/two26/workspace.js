@@ -147,6 +147,7 @@
     const tabs = [
       { id: "sprint", label: "Virtual Company (NovaCart)" },
       { id: "lab", label: "Code Lab (BUG-101)" },
+      { id: "sysdesign", label: "System Design" },
       { id: "portfolio", label: "Readiness & Portfolio" },
       { id: "mentors", label: "Multi-Agent AI (7)" },
       { id: "community", label: "Viva & Peer Q&A" },
@@ -156,6 +157,8 @@
       ? DevSimViews.renderSprintBoardHtml(ws)
       : ws.activeTab === "lab"
       ? DevSimViews.renderSimulationLabHtml({ ws, snap, run, dirty: isDirty(), current: isRunCurrent(run), labViewMode, isBusyRunning, isOnline: isLive })
+      : ws.activeTab === "sysdesign" && window.DevSimSysDesign
+      ? DevSimSysDesign.renderHtml(ws)
       : ws.activeTab === "portfolio"
       ? DevSimViews.renderPortfolioHtml(ws, snap, run)
       : DevSimViews.renderP1TabHtml(ws);
@@ -239,7 +242,10 @@
         const t = ws.tickets.find((x) => x.id === id);
         if (t) {
           const ac = (t.acceptanceCriteria || []).map((c) => `<li>${escHtml(c)}</li>`).join("");
-          window.openDevSimModal(`<span class="ws-badge badge-orange">${escHtml(t.priority)} • ${escHtml(t.service)} • ${t.storyPoints} pts</span><h3 id="work-modal-title" style="margin:10px 0 8px;">${escHtml(t.id)}: ${escHtml(t.title)}</h3><p style="font-size:14px;color:#4f4640;">${escHtml(t.description || "")}</p>${ac ? `<p class="mono" style="font-size:11px;font-weight:700;margin:14px 0 6px;">ACCEPTANCE CRITERIA</p><ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.5;color:#2e5e55;">${ac}</ul>` : ""}`);
+          const hasSd = id === "BUG-102" || id === "BUG-103";
+          window.openDevSimModal(`<span class="ws-badge badge-orange">${escHtml(t.priority)} • ${escHtml(t.service)} • ${t.storyPoints} pts</span><h3 id="work-modal-title" style="margin:10px 0 8px;">${escHtml(t.id)}: ${escHtml(t.title)}</h3><p style="font-size:14px;color:#4f4640;">${escHtml(t.description || "")}</p>${ac ? `<p class="mono" style="font-size:11px;font-weight:700;margin:14px 0 6px;">ACCEPTANCE CRITERIA</p><ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.5;color:#2e5e55;">${ac}</ul>` : ""}${hasSd ? `<div style="margin-top:16px;"><button type="button" id="modal-open-sd-btn" class="ws-btn ws-btn-primary">Practice Architecture in System Design Studio →</button></div>` : ""}`);
+          const sdBtn = document.getElementById("modal-open-sd-btn");
+          if (sdBtn) sdBtn.addEventListener("click", () => { window.closeDevSimModal(false); window.activateWorkspaceTab("sysdesign"); });
         }
       }
     }));
@@ -248,6 +254,7 @@
     if (resetBtn) resetBtn.addEventListener("click", () => openResetModal(resetBtn));
     bindLabEditorEvents(root);
     bindSecondaryTabEvents(root);
+    if (window.DevSimSysDesign) DevSimSysDesign.bindEvents(root, ws, { persistState, renderWorkspace, refreshSprintAndPortfolio, setToast });
   }
 
   function bindLabEditorEvents(root) {
@@ -431,9 +438,9 @@
     window.openDevSimModal(`<h3 id="work-modal-title" style="margin:0 0 10px;font-family:Antonio,sans-serif;font-size:32px;">RESET WORKSPACE?</h3><p style="font-size:14px;line-height:1.5;color:#4f4640;">Clears snapshots, test runs, PRs, Viva records, and local edits back to the clean Sprint 14 seed.</p><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;"><button type="button" class="ws-btn" id="cancel-reset-btn">Cancel</button><button type="button" class="ws-reset-btn" id="confirm-reset-btn">Confirm Reset</button></div>`, triggerEl);
     document.getElementById("cancel-reset-btn").addEventListener("click", () => window.closeDevSimModal());
     document.getElementById("confirm-reset-btn").addEventListener("click", async () => {
-      try { if (DevSimApi.isOnline()) await DevSimApi.resetTicket("student", "BUG-101"); } catch { /* ignore */ }
+      try { if (DevSimApi.isOnline()) { await DevSimApi.resetTicket("student", "BUG-101"); await DevSimApi.resetSysDesign("student"); } } catch { /* ignore */ }
       adapter.clear();
-      Object.assign(ws, createCleanSeedState(ws.submissionGeneration + 1), { personaRole: ws.personaRole, selectedTrack: ws.selectedTrack, portfolio: null, latestViva: null, mentorsCatalog: ws.mentorsCatalog, hintsByStage: DEVSIM_HINTS.slice() });
+      Object.assign(ws, createCleanSeedState(ws.submissionGeneration + 1), { personaRole: ws.personaRole, selectedTrack: ws.selectedTrack, portfolio: null, latestViva: null, mentorsCatalog: ws.mentorsCatalog, hintsByStage: DEVSIM_HINTS.slice(), sysDesign: null });
       window.closeDevSimModal(false);
       await refreshSprintAndPortfolio().catch(() => {});
       setToast("Workspace reset to Sprint 14 seed baseline.");

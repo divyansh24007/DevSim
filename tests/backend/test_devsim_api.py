@@ -283,3 +283,35 @@ def test_seven_ai_roles_privacy_rbac_and_rate_limit(client: TestClient):
     # GDPR delete removes caller and invalidates old token cleanly
     assert client.delete("/api/v1/users/me", headers=stu_hdr).json()["deleted"] is True
     assert client.get("/api/v1/auth/me", headers=stu_hdr).status_code == 401
+
+
+def test_system_design_evaluation_and_readiness_unlock(client: TestClient):
+    stu_hdr = _auth_header(client, "student")
+    resp = client.post(
+        "/api/v1/sysdesign/evaluate",
+        headers=stu_hdr,
+        json={
+            "choices": {
+                "pagination_scale": "keyset_indexed",
+                "n_plus_one": "eager_join_replica",
+                "webhook_reliability": "idempotent_outbox_dlq",
+                "cache_stampede": "cache_aside_singleflight",
+            }
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["score_pct"] == 100.0
+    assert body["correct_count"] == 4
+    assert body["assessed_dimensions"] >= 1
+
+    port = client.get("/api/v1/portfolio/me", headers=stu_hdr).json()
+    sd_dim = next(d for d in port["dimensions"] if d["dimension"] == "System design")
+    assert sd_dim["observed"] is True
+    assert sd_dim["score"] == 100.0
+
+    rst = client.post("/api/v1/sysdesign/reset", headers=stu_hdr).json()
+    assert rst["reset"] is True
+    port_after = client.get("/api/v1/portfolio/me", headers=stu_hdr).json()
+    sd_after = next(d for d in port_after["dimensions"] if d["dimension"] == "System design")
+    assert sd_after["observed"] is False

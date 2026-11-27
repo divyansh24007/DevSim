@@ -147,5 +147,7 @@ window.DevSimApi = (function () {
     bookMentor: (role, body) => request("/mentors/bookings", { method: "POST", role, body }),
     getFacultyCohorts: (role) => request("/faculty/cohorts", { role }),
     createEmployerChallenge: (role, body) => request("/employer/challenges", { method: "POST", role, body }),
+    evaluateSysDesign: (role, choices) => request("/sysdesign/evaluate", { method: "POST", role, body: { choices } }),
+    resetSysDesign: (role) => request("/sysdesign/reset", { method: "POST", role }),
   };
 })();

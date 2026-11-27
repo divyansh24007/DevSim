@@ -1,7 +1,7 @@
 /* 2. About + Marquee + Showcase */
 .about-section {
   background: var(--cream);
-  padding: 120px 0 80px;
+  padding: 84px 0 24px;
 }
 
 .about-eyebrow {
@@ -13,7 +13,7 @@
   position: relative;
   max-width: 1060px;
   margin: 0 auto;
-  padding: 54px 0 68px;
+  padding: 38px 0 46px;
   text-align: center;
 }
 
@@ -49,7 +49,7 @@
 .about-pill-2 { bottom: -4px; left: 3%; --rot: 3deg; }
 .about-pill-3 { bottom: -4px; right: 3%; --rot: -3.5deg; }
 
-.marquee-ribbon { margin: 40px 0 34px; overflow: hidden; }
+.marquee-ribbon { margin: 24px 0 20px; overflow: hidden; }
 .marquee-svg { width: 100%; height: clamp(144px, 16vw, 224px); display: block; }
 .marquee-text {
   fill: var(--cream);
@@ -60,49 +60,8 @@
 }
 
 /* Continuous Auto-Gliding Workflow Showcase Strip */
-.showcase-band { padding: 8px 0 40px; }
-
-.showcase-head-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.showcase-title { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; font-weight: 600; color: var(--sage); letter-spacing: 0.08em; text-transform: uppercase; }
-.showcase-controls { display: flex; align-items: center; gap: 8px; }
-.showcase-counter { font-size: 12px; font-weight: 600; color: #5f5750; padding: 0 6px; }
-
-.showcase-step-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 9999px;
-  border: 1px solid rgba(46, 94, 85, 0.24);
-  background: rgba(255, 255, 255, 0.65);
-  color: var(--orange);
-  font-size: 18px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-.showcase-step-btn:hover { background: var(--orange); color: var(--white); }
-
-.showcase-bar-track {
-  width: 110px;
-  height: 3px;
-  border-radius: 9999px;
-  background: rgba(46, 94, 85, 0.16);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.showcase-bar-fill { width: 100%; height: 100%; background: var(--orange); transform-origin: left center; transform: scaleX(0); will-change: transform; }
-.showcase-slider-wrap { overflow: hidden; padding: 6px 0 12px; }
+.showcase-band { padding: 4px 0 12px; }
+.showcase-slider-wrap { overflow: hidden; padding: 6px 0 10px; }
 
 .showcase-slider {
   display: flex;
@@ -124,15 +83,18 @@
 
 .slider-photo-box {
   width: 100%;
-  height: 350px;
+  height: 360px;
   border-radius: 18px;
   overflow: hidden;
   background: var(--pill-beige);
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 10px 28px rgba(14, 14, 14, 0.08);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
 }
 
-.slider-card:nth-child(even) .slider-photo-box { height: 390px; }
-.slider-card:hover .slider-photo-box { transform: translateY(-4px); }
+.slider-card:hover .slider-photo-box {
+  transform: translateY(-5px);
+  box-shadow: 0 16px 36px rgba(46, 94, 85, 0.16);
+}
 
 .slider-photo-box img {
   width: 100%;
@@ -142,18 +104,23 @@
   display: block;
 }
 
-.slider-meta { display: flex; align-items: baseline; gap: 8px; padding: 0 4px; }
-.slider-step-num { font-size: 11px; font-weight: 600; color: var(--sage); }
-.slider-cap-title { font-size: 13.5px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+.slider-meta { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+.slider-step-num {
+  font-size: 10.5px; font-weight: 700; color: #2e5e55;
+  background: rgba(46, 94, 85, 0.1); padding: 2px 7px; border-radius: 9999px;
+}
+.slider-cap-title { font-size: 13.5px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; flex: 1; }
+.slider-cap-arrow { font-size: 13px; color: var(--sage); opacity: 0; transform: translateX(-4px); transition: opacity 0.2s ease, transform 0.2s ease; }
+.slider-card:hover .slider-cap-arrow { opacity: 1; transform: translateX(0); }
 
 /* 3. Phase 1 Modules Grid */
 .work-section {
   background: var(--cream);
-  padding: 72px 0 88px;
+  padding: 36px 0 56px;
 }
 
 .section-head-split {
-  margin-bottom: 40px;
+  margin-bottom: 28px;
 }
 
 .projects-grid {
@@ -178,7 +145,8 @@
   aspect-ratio: 3 / 4;
   border-radius: 20px;
   overflow: hidden;
-  transition: transform 0.35s ease;
+  box-shadow: 0 8px 24px rgba(14, 14, 14, 0.06);
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
 }
 
 .project-card:hover .project-thumb {
@@ -281,8 +249,8 @@
 .projects-cta-block {
   position: relative;
   max-width: 860px;
-  margin: 88px auto 0;
-  padding: 34px 0;
+  margin: 56px auto 0;
+  padding: 28px 0;
   text-align: center;
 }
 
@@ -297,15 +265,15 @@
 /* 4. Interactive Workspace Section */
 .workspace-section {
   background: var(--cream);
-  padding: 84px 0 96px;
+  padding: 40px 0 60px;
 }
 
 .ws-shell {
-  border-radius: 26px;
-  border: 1.5px solid rgba(21, 37, 34, 0.24);
+  border-radius: 24px;
+  border: 1px solid rgba(21, 37, 34, 0.16);
   background: var(--white);
   overflow: hidden;
-  box-shadow: 0 28px 68px rgba(14, 14, 14, 0.14), 0 4px 16px rgba(14, 14, 14, 0.06);
+  box-shadow: 0 22px 54px rgba(14, 14, 14, 0.1);
 }
 
 .ws-truth-bar {
@@ -328,8 +296,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 22px;
-  background: #f8f1e4;
-  border-bottom: 1px solid #e1d3ba;
+  background: #faf6ee;
+  border-bottom: 1px solid #e6dac4;
 }
 
 .ws-tabs {
@@ -383,12 +351,12 @@
 /* 5. Winding Services */
 .services-section {
   background: var(--cream);
-  padding: 68px 0 100px;
+  padding: 48px 0 68px;
 }
 
 .section-head-center {
   text-align: center;
-  margin-bottom: 52px;
+  margin-bottom: 38px;
 }
 
 .services-canvas {
