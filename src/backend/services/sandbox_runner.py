@@ -18,7 +18,7 @@ import httpx
 MAX_IMPORT_BYTES = 4 * 1024 * 1024
 MAX_FILE_BYTES = 256 * 1024
 MAX_OUTPUT_CHARS = 24000
-EXEC_TIMEOUT_SECONDS = 5
+EXEC_TIMEOUT_SECONDS = 10
 
 EXT_LANG_MAP = {
     ".py": "python",
@@ -192,6 +192,8 @@ def _build_execution_plan(command: str, language: str, entry_point: str, root: P
 def execute_in_sandbox(files: dict[str, str], command: str, language: str, entry_point: str = "", stdin: str = "") -> dict:
     """Execute a whitelisted run/test command in an isolated temp directory with stripped env."""
     safe_env = {"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1"}
+    if os.environ.get("SystemRoot"):
+        safe_env["SystemRoot"] = os.environ["SystemRoot"]
     start = time.perf_counter()
     timed_out = False
     stdout_parts: list[str] = []
