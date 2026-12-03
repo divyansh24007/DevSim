@@ -31,6 +31,14 @@ window.DevSimIdePanels = (function () {
         const name = f.path.split("/").pop();
         const isDirty = !!st.dirtyMap[f.path];
         const isMod = (st.git && st.git.modified_files || []).includes(f.path);
+        if (st.inlineEdit && st.inlineEdit.mode === "rename" && st.inlineEdit.targetPath === f.path) {
+          return `<div class="cl2-inline-row" style="padding-left:${6 + depth * 12}px">
+            <span class="mono cl2-ext">REN</span>
+            <input id="cl2-inline-input" class="cl2-inline-input" type="text" value="${esc(st.inlineEdit.value)}" placeholder="New path..." aria-label="Rename file" />
+            <button type="button" id="cl2-inline-ok" class="cl2-mini-btn" title="Confirm (Enter)">✓</button>
+            <button type="button" id="cl2-inline-cancel" class="cl2-mini-btn" title="Cancel (Esc)">×</button>
+          </div>`;
+        }
         return `<div class="cl2-file-row ${f.path === st.activeFile ? "is-active" : ""}" style="padding-left:${6 + depth * 12}px" draggable="true" data-cl2-drag-file="${esc(f.path)}">
           <button type="button" class="cl2-file-open" data-cl2-open="${esc(f.path)}" title="${esc(f.path)}">
             <span class="mono cl2-ext">${esc((name.split(".").pop() || "txt").slice(0, 3).toUpperCase())}</span>
@@ -42,7 +50,15 @@ window.DevSimIdePanels = (function () {
       }).join("");
       return dirHtml + fileHtml;
     };
-    return renderNode(root, "", 0) || `<p class="cl2-muted">No matching files.</p>`;
+    const inlineNewHtml = (st.inlineEdit && (st.inlineEdit.mode === "file" || st.inlineEdit.mode === "folder"))
+      ? `<div class="cl2-inline-row">
+          <span class="mono cl2-ext">${st.inlineEdit.mode === "folder" ? "DIR" : "NEW"}</span>
+          <input id="cl2-inline-input" class="cl2-inline-input" type="text" value="${esc(st.inlineEdit.value)}" placeholder="${st.inlineEdit.mode === "folder" ? "e.g. src/utils" : "e.g. src/app.py"}" aria-label="${st.inlineEdit.mode === "folder" ? "New folder path" : "New file path"}" />
+          <button type="button" id="cl2-inline-ok" class="cl2-mini-btn" title="Create (Enter)">✓</button>
+          <button type="button" id="cl2-inline-cancel" class="cl2-mini-btn" title="Cancel (Esc)">×</button>
+        </div>`
+      : "";
+    return inlineNewHtml + (renderNode(root, "", 0) || (inlineNewHtml ? "" : `<p class="cl2-muted">No matching files.</p>`));
   }
 
   function renderExplorerHtml(st) {

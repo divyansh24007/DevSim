@@ -215,13 +215,15 @@ window.DevSimCodeLab2 = (function () {
           ` : ""}
 
           <main class="cl2-center">
-            <div class="cl2-tabs">
-              ${s.openTabs.map((p) => `
-                <div class="cl2-tab ${p === s.activeFile ? "is-active" : ""}" draggable="true" data-cl2-tab-drag="${esc(p)}">
-                  <button type="button" class="cl2-tab-btn" data-cl2-open="${esc(p)}">${esc(p.split("/").pop())}${s.dirtyMap[p] ? " ●" : ""}</button>
-                  ${s.openTabs.length > 1 ? `<button type="button" class="cl2-tab-x" data-cl2-close="${esc(p)}">×</button>` : ""}
-                </div>
-              `).join("")}
+            <div class="cl2-tabs-bar">
+              <div class="cl2-tabs-scroll">
+                ${s.openTabs.map((p) => `
+                  <div class="cl2-tab ${p === s.activeFile ? "is-active" : ""}" draggable="true" data-cl2-tab-drag="${esc(p)}">
+                    <button type="button" class="cl2-tab-btn" data-cl2-open="${esc(p)}">${esc(p.split("/").pop())}${s.dirtyMap[p] ? " ●" : ""}</button>
+                    ${s.openTabs.length > 1 ? `<button type="button" class="cl2-tab-x" data-cl2-close="${esc(p)}">×</button>` : ""}
+                  </div>
+                `).join("")}
+              </div>
               <div class="cl2-tab-tools">
                 ${s.closedTabs.length ? `<button type="button" id="cl2-reopen-tab" class="cl2-mini-btn" title="Reopen closed tab">↺ Tab</button>` : ""}
                 <button type="button" id="cl2-format-btn" class="cl2-mini-btn" title="Format Document">Format</button>
@@ -632,19 +634,58 @@ window.DevSimCodeLab2 = (function () {
       if (window.monaco) DevSimIdeEditor.mountPrimary(document.getElementById("cl2-monaco-host"), document.getElementById("cl2-fallback-editor"), s, cur, editorHandlers);
     });
 
-    // Explorer events
+    // Explorer events (VS Code-style inline new file / folder / rename)
+    const submitInlineEdit = async () => {
+      if (!s.inlineEdit) return;
+      const val = (document.getElementById("cl2-inline-input")?.value ?? s.inlineEdit.value ?? "").trim();
+      const edit = s.inlineEdit;
+      if (!val) { s.inlineEdit = null; rerender(); return; }
+      try {
+        if (edit.mode === "file") {
+          await DevSimApi.upsertProjectFile(role, s.activeId, val, "");
+          s.inlineEdit = null;
+          await loadProject(role, s.activeId);
+          DevSimIdeState.openFile(val);
+        } else if (edit.mode === "folder") {
+          const clean = val.replace(/\/+$/, "");
+          await DevSimApi.upsertProjectFile(role, s.activeId, `${clean}/.gitkeep`, "");
+          s.inlineEdit = null;
+          await loadProject(role, s.activeId);
+        } else if (edit.mode === "rename" && edit.targetPath && val !== edit.targetPath) {
+          await DevSimApi.renameProjectFile(role, s.activeId, edit.targetPath, val);
+          s.inlineEdit = null;
+          s.contextMenu = null;
+          await loadProject(role, s.activeId);
+          DevSimIdeState.openFile(val);
+        } else {
+          s.inlineEdit = null;
+        }
+        rerender();
+      } catch (err) { setToast(err.message, true); rerender(); }
+    };
+    const inlineInput = document.getElementById("cl2-inline-input");
+    if (inlineInput) {
+      inlineInput.focus();
+      if (s.inlineEdit && s.inlineEdit.mode === "rename") inlineInput.select();
+      inlineInput.addEventListener("input", (e) => { if (s.inlineEdit) s.inlineEdit.value = e.target.value; });
+      inlineInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); submitInlineEdit(); }
+        else if (e.key === "Escape") { e.preventDefault(); s.inlineEdit = null; rerender(); }
+      });
+    }
+    on("cl2-inline-ok", "click", submitInlineEdit);
+    on("cl2-inline-cancel", "click", () => { s.inlineEdit = null; rerender(); });
+
     on("cl2-file-filter", "input", (e) => { s.fileFilter = e.target.value; rerender(); });
-    on("cl2-new-file-btn", "click", async () => {
-      const p = window.prompt("New file path (e.g. src/app.py):");
-      if (!p) return;
-      try { await DevSimApi.upsertProjectFile(role, s.activeId, p, ""); await loadProject(role, s.activeId); DevSimIdeState.openFile(p); rerender(); }
-      catch (err) { setToast(err.message, true); rerender(); }
+    on("cl2-new-file-btn", "click", () => {
+      s.leftPanel = "explorer"; s.showLeft = true; s.contextMenu = null;
+      s.inlineEdit = { mode: "file", value: "" };
+      rerender();
     });
-    on("cl2-new-folder-btn", "click", async () => {
-      const d = window.prompt("New folder path:");
-      if (!d) return;
-      try { await DevSimApi.upsertProjectFile(role, s.activeId, `${d.replace(/\/+$/, "")}/.gitkeep`, ""); await loadProject(role, s.activeId); rerender(); }
-      catch (err) { setToast(err.message, true); rerender(); }
+    on("cl2-new-folder-btn", "click", () => {
+      s.leftPanel = "explorer"; s.showLeft = true; s.contextMenu = null;
+      s.inlineEdit = { mode: "folder", value: "" };
+      rerender();
     });
     on("cl2-upload-file", "change", async (e) => {
       const f = e.target.files[0];
@@ -673,11 +714,11 @@ window.DevSimCodeLab2 = (function () {
       await DevSimApi.upsertProjectFile(role, s.activeId, np, src.content);
       s.contextMenu = null; await loadProject(role, s.activeId); DevSimIdeState.openFile(np); rerender();
     }));
-    root.querySelectorAll("[data-cl2-rename]").forEach((b) => b.addEventListener("click", async () => {
-      const oldP = b.dataset.cl2Rename, newP = window.prompt("Rename file to:", oldP);
-      if (!newP || newP === oldP) return;
-      try { await DevSimApi.renameProjectFile(role, s.activeId, oldP, newP); s.contextMenu = null; await loadProject(role, s.activeId); DevSimIdeState.openFile(newP); rerender(); }
-      catch (err) { setToast(err.message, true); rerender(); }
+    root.querySelectorAll("[data-cl2-rename]").forEach((b) => b.addEventListener("click", () => {
+      const oldP = b.dataset.cl2Rename;
+      s.inlineEdit = { mode: "rename", targetPath: oldP, value: oldP };
+      s.contextMenu = null;
+      rerender();
     }));
     root.querySelectorAll("[data-cl2-del]").forEach((b) => b.addEventListener("click", async () => {
       const p = b.dataset.cl2Del;

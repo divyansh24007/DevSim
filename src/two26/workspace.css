@@ -349,14 +349,19 @@
 .cl2-ext { font-size: 9px; padding: 1px 4px; border-radius: 3px; background: var(--ide-bar); color: var(--ide-accent); }
 .cl2-dot, .cl2-mod-m { color: #e5a93c; font-size: 10px; font-weight: 700; }
 .cl2-file-act { background: transparent; border: 0; color: var(--ide-muted); cursor: pointer; font-size: 11px; padding: 2px 4px; }
+.cl2-inline-row { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 4px; background: var(--ide-active); border: 1px solid var(--ide-accent); margin-bottom: 2px; }
+.cl2-inline-input { flex: 1; min-width: 0; background: var(--ide-bg); color: var(--ide-text); border: 1px solid var(--ide-border); border-radius: 3px; padding: 2px 6px; font-size: 11.5px; font-family: "JetBrains Mono", monospace; outline: none; }
+.cl2-inline-input:focus { border-color: var(--ide-accent); }
 .cl2-ctx-bar { padding: 6px; border: 1px solid var(--ide-border); background: var(--ide-bar); border-radius: 4px; }
 .cl2-center { display: flex; flex-direction: column; min-width: 0; }
-.cl2-tabs { display: flex; align-items: center; gap: 2px; padding: 4px 6px; background: var(--ide-bar); border-bottom: 1px solid var(--ide-border); overflow-x: auto; }
-.cl2-tab { display: flex; align-items: center; background: var(--ide-panel); border: 1px solid var(--ide-border); border-radius: 3px; }
+.cl2-tabs-bar { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: var(--ide-bar); border-bottom: 1px solid var(--ide-border); min-width: 0; }
+.cl2-tabs-scroll { display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
+.cl2-tabs-scroll::-webkit-scrollbar { display: none; }
+.cl2-tab { display: flex; align-items: center; flex-shrink: 0; background: var(--ide-panel); border: 1px solid var(--ide-border); border-radius: 4px; }
 .cl2-tab.is-active { border-color: var(--ide-accent); background: var(--ide-bg); }
 .cl2-tab-btn { background: transparent; border: 0; color: var(--ide-text); padding: 4px 8px; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
 .cl2-tab-x { background: transparent; border: 0; color: var(--ide-muted); padding: 2px 6px 2px 0; cursor: pointer; }
-.cl2-tab-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.cl2-tab-tools { flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding-left: 6px; border-left: 1px solid var(--ide-border); }
 .cl2-breadcrumbs { display: flex; align-items: center; gap: 6px; padding: 3px 10px; background: var(--ide-bg); border-bottom: 1px solid var(--ide-border); font-size: 10.5px; color: var(--ide-muted); }
 .cl2-crumb-active { color: var(--ide-text); }
 .cl2-crumb-cursor { margin-left: auto; }

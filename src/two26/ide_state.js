@@ -76,6 +76,7 @@ window.DevSimIdeState = (function () {
     collapsedDirs: {},
     clipboardFile: null,
     contextMenu: null,
+    inlineEdit: null, // { mode: "file" | "folder" | "rename", targetPath?: string, value: string }
     stagedPaths: [],
     runCommand: "auto",
     runEntry: "",
