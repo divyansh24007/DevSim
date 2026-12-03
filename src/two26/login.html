@@ -28,9 +28,14 @@
     .auth-field label { font-size: 12px; font-weight: 700; color: #142522; }
     .auth-input, .auth-select { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 11px; border: 1.5px solid #2E5E55; background: #fff; color: #0E0E0E; font-size: 14px; font-family: inherit; transition: border-color 0.16s ease, box-shadow 0.16s ease; }
     .auth-input:focus, .auth-select:focus { outline: none; border-color: #18795B; box-shadow: 0 0 0 3px rgba(24, 121, 91, 0.2); }
-    .auth-btn { width: 100%; padding: 12px 16px; border-radius: 999px; border: 0; background: #142522; color: #F3E7D3; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .auth-btn { width: 100%; padding: 12px 16px; border-radius: 999px; border: 0; background: #142522; color: #F3E7D3; font-weight: 700; font-size: 14px; cursor: pointer; transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease; }
+    .auth-btn:hover:not(:disabled) { background: #1c3530; transform: translateY(-1px); box-shadow: 0 6px 16px rgba(20, 37, 34, 0.2); }
     .auth-btn:disabled { opacity: 0.6; cursor: wait; }
-    .auth-btn-alt { width: 100%; padding: 10px 14px; border-radius: 999px; border: 1.5px solid #2E5E55; background: transparent; color: #142522; font-weight: 700; font-size: 13px; cursor: pointer; margin-top: 8px; }
+    .auth-divider { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #465752; }
+    .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: #d6c5a7; }
+    .auth-btn-alt { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 999px; border: 1.5px solid #2E5E55; background: rgba(255, 255, 255, 0.72); color: #142522; font-weight: 700; font-size: 13px; cursor: pointer; transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease; }
+    .auth-btn-alt:hover:not(:disabled) { background: #ffffff; border-color: #18795B; transform: translateY(-1px); box-shadow: 0 6px 16px rgba(20, 37, 34, 0.12); }
+    .auth-demo-dot { width: 8px; height: 8px; border-radius: 999px; background: #18795B; box-shadow: 0 0 0 3px rgba(24, 121, 91, 0.18); }
     .auth-alert { padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; margin-bottom: 12px; display: none; }
     .auth-alert.is-err { display: block; background: #fde8e8; border: 1px solid #b42318; color: #7a1810; }
     .auth-alert.is-ok { display: block; background: #e3f7ec; border: 1px solid #18795b; color: #0f4d39; }
@@ -147,7 +152,11 @@
         </form>
       </div>
 
-      <button type="button" id="demo-guest-btn" class="auth-btn-alt">Continue with Demo Student Account</button>
+      <div class="auth-divider"><span>or try instantly</span></div>
+      <button type="button" id="demo-guest-btn" class="auth-btn-alt">
+        <span class="auth-demo-dot" aria-hidden="true"></span>
+        <span>Continue with Demo Student Account</span>
+      </button>
     </section>
   </main>
 
