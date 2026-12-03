@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/two26/base.css" />
+  <link rel="stylesheet" href="/two26/base.css?v=ide3" />
   <style>
     body { margin: 0; background: #8FB7A9; color: #0E0E0E; font-family: "Plus Jakarta Sans", sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
     .auth-nav { display: flex; justify-content: space-between; align-items: center; padding: 18px 28px; }
@@ -26,8 +26,8 @@
     .auth-form { display: grid; gap: 12px; }
     .auth-field { display: grid; gap: 4px; }
     .auth-field label { font-size: 12px; font-weight: 700; color: #142522; }
-    .auth-input, .auth-select { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1.5px solid #2E5E55; background: #fff; color: #0E0E0E; font-size: 14px; font-family: inherit; }
-    .auth-input:focus, .auth-select:focus { outline: 2px solid #18795B; outline-offset: 1px; }
+    .auth-input, .auth-select { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 11px; border: 1.5px solid #2E5E55; background: #fff; color: #0E0E0E; font-size: 14px; font-family: inherit; transition: border-color 0.16s ease, box-shadow 0.16s ease; }
+    .auth-input:focus, .auth-select:focus { outline: none; border-color: #18795B; box-shadow: 0 0 0 3px rgba(24, 121, 91, 0.2); }
     .auth-btn { width: 100%; padding: 12px 16px; border-radius: 999px; border: 0; background: #142522; color: #F3E7D3; font-weight: 700; font-size: 14px; cursor: pointer; }
     .auth-btn:disabled { opacity: 0.6; cursor: wait; }
     .auth-btn-alt { width: 100%; padding: 10px 14px; border-radius: 999px; border: 1.5px solid #2E5E55; background: transparent; color: #142522; font-weight: 700; font-size: 13px; cursor: pointer; margin-top: 8px; }
@@ -61,10 +61,10 @@
         Persist your multi-language workspaces, Git commits, isolated test runs, verified email status, and readiness portfolio across sessions.
       </p>
       <div class="auth-pills">
-        <span class="auth-pill">PBKDF2 + JWT Auth</span>
-        <span class="auth-pill">Email Verification</span>
-        <span class="auth-pill">Password Reset</span>
-        <span class="auth-pill">Isolated Sandbox</span>
+        <span class="auth-pill">Interactive Code Lab</span>
+        <span class="auth-pill">Multi-Language Sandboxes</span>
+        <span class="auth-pill">7 AI Engineering Mentors</span>
+        <span class="auth-pill">Verified Readiness Score</span>
       </div>
     </section>
 
@@ -155,7 +155,8 @@
     By continuing you agree to DevSim's <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.
   </footer>
 
-  <script src="/two26/api.js"></script>
+  <script src="/two26/api.js?v=ide3"></script>
+  <script src="/two26/dropdown.js?v=ide3"></script>
   <script>
     (function () {
       const alertBox = document.getElementById("auth-alert");
