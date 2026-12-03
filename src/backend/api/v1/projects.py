@@ -31,8 +31,11 @@ from src.backend.schemas.workspace_v2 import (
     GithubImportRequest,
     GitBranchRequest,
     GitCommitRequest,
+    GitPathActionRequest,
+    GitRevertRequest,
     ProjectAiAssistRequest,
     ProjectCreateRequest,
+    ProjectReplaceRequest,
     WorkspaceSettingsPatch,
     ZipImportRequest,
 )
@@ -600,21 +603,79 @@ def execute_project(project_id: str, payload: ExecuteProjectRequest, user: User 
     }
 
 
+@router.post("/projects/{project_id}/replace")
+def replace_in_project(project_id: str, payload: ProjectReplaceRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Safely search and replace text across authorized project files."""
+    from fnmatch import fnmatch
+
+    proj = _get_owned_project(db, user.id, project_id)
+    flags = 0 if payload.case_sensitive else re.IGNORECASE
+    pattern_str = payload.query if payload.use_regex else re.escape(payload.query)
+    if payload.whole_word:
+        pattern_str = rf"\b{pattern_str}\b"
+    try:
+        regex = re.compile(pattern_str, flags)
+    except re.error as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid search regex: {exc}") from exc
+
+    rows = db.scalars(select(ProjectFile).where(ProjectFile.project_id == proj.id)).all()
+    changed_files: list[str] = []
+    total_replacements = 0
+    now = datetime.now(timezone.utc)
+    for row in rows:
+        if payload.include_glob and not fnmatch(row.path, payload.include_glob):
+            continue
+        if payload.exclude_glob and fnmatch(row.path, payload.exclude_glob):
+            continue
+        new_content, count = regex.subn(payload.replace, row.content or "")
+        if count > 0:
+            row.content = new_content
+            row.updated_at = now
+            changed_files.append(row.path)
+            total_replacements += count
+    if changed_files:
+        proj.updated_at = now
+    db.commit()
+    return {"changed_files": changed_files, "replacements": total_replacements}
+
+
 @router.get("/projects/{project_id}/git")
 def get_project_git(project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     proj = _get_owned_project(db, user.id, project_id)
     current = _files_dict(db, proj.id)
-    commits = db.scalars(select(ProjectCommit).where(ProjectCommit.project_id == proj.id).order_by(desc(ProjectCommit.created_at)).limit(20)).all()
+    commits = db.scalars(select(ProjectCommit).where(ProjectCommit.project_id == proj.id).order_by(desc(ProjectCommit.created_at)).limit(25)).all()
     head_files = commits[0].files_snapshot_json if commits else {}
-    modified = [p for p in sorted(set(current) | set(head_files)) if current.get(p) != head_files.get(p)]
+    modified = [p for p in sorted(set(current) & set(head_files)) if current[p] != head_files[p]]
+    untracked = [p for p in sorted(set(current) - set(head_files))]
+    deleted = [p for p in sorted(set(head_files) - set(current))]
+    all_changed = sorted(set(modified) | set(untracked) | set(deleted))
     diff_patch = compute_unified_diff(head_files, current)
     branches = sorted({c.branch for c in commits} | {proj.active_branch, "main"})
     return {
         "branch": proj.active_branch,
         "branches": branches,
-        "modified_files": modified,
+        "modified_files": all_changed,
+        "modified": modified,
+        "untracked": untracked,
+        "deleted": deleted,
+        "head_files": head_files,
         "diff_patch": diff_patch,
         "commits": [{"commit_sha": c.commit_sha, "branch": c.branch, "message": c.message, "created_at": c.created_at.isoformat()} for c in commits],
+    }
+
+
+@router.get("/projects/{project_id}/git/commits/{commit_sha}")
+def get_commit_detail(project_id: str, commit_sha: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    proj = _get_owned_project(db, user.id, project_id)
+    commit = db.scalar(select(ProjectCommit).where(ProjectCommit.project_id == proj.id, ProjectCommit.commit_sha == commit_sha))
+    if not commit:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Commit not found")
+    return {
+        "commit_sha": commit.commit_sha,
+        "branch": commit.branch,
+        "message": commit.message,
+        "created_at": commit.created_at.isoformat(),
+        "files": sorted((commit.files_snapshot_json or {}).keys()),
     }
 
 
@@ -622,11 +683,62 @@ def get_project_git(project_id: str, user: User = Depends(get_current_user), db:
 def commit_project_changes(project_id: str, payload: GitCommitRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     proj = _get_owned_project(db, user.id, project_id)
     current = _files_dict(db, proj.id)
-    sha = hashlib.sha1((json.dumps(current, sort_keys=True) + payload.message).encode("utf-8")).hexdigest()[:12]
-    c = ProjectCommit(project_id=proj.id, branch=proj.active_branch, commit_sha=sha, message=payload.message.strip(), files_snapshot_json=current)
+    latest = db.scalar(select(ProjectCommit).where(ProjectCommit.project_id == proj.id).order_by(desc(ProjectCommit.created_at)))
+    head_files = dict(latest.files_snapshot_json) if latest else {}
+    if payload.paths is not None:
+        staged_set = {normalize_project_path(p) for p in payload.paths}
+        snapshot_to_commit = dict(head_files)
+        for p in staged_set:
+            if p in current:
+                snapshot_to_commit[p] = current[p]
+            else:
+                snapshot_to_commit.pop(p, None)
+    else:
+        snapshot_to_commit = current
+    sha = hashlib.sha1((json.dumps(snapshot_to_commit, sort_keys=True) + payload.message).encode("utf-8")).hexdigest()[:12]
+    c = ProjectCommit(project_id=proj.id, branch=proj.active_branch, commit_sha=sha, message=payload.message.strip(), files_snapshot_json=snapshot_to_commit)
     db.add(c)
     db.commit()
     return {"commit_sha": c.commit_sha, "branch": c.branch, "message": c.message}
+
+
+@router.post("/projects/{project_id}/git/discard")
+def discard_file_changes(project_id: str, payload: GitPathActionRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Restore a modified/deleted file back to HEAD or remove an untracked file."""
+    proj = _get_owned_project(db, user.id, project_id)
+    norm = normalize_project_path(payload.path)
+    latest = db.scalar(select(ProjectCommit).where(ProjectCommit.project_id == proj.id).order_by(desc(ProjectCommit.created_at)))
+    head_files = latest.files_snapshot_json if latest else {}
+    row = db.scalar(select(ProjectFile).where(ProjectFile.project_id == proj.id, ProjectFile.path == norm))
+    if norm in head_files:
+        if row:
+            row.content = head_files[norm]
+            row.updated_at = datetime.now(timezone.utc)
+        else:
+            db.add(ProjectFile(project_id=proj.id, path=norm, content=head_files[norm], language=detect_language(norm)))
+    elif row:
+        db.delete(row)
+    db.commit()
+    return {"discarded": True, "path": norm}
+
+
+@router.post("/projects/{project_id}/git/revert")
+def revert_to_commit(project_id: str, payload: GitRevertRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Restore working tree to a historical commit snapshot and record a revert commit."""
+    proj = _get_owned_project(db, user.id, project_id)
+    target = db.scalar(select(ProjectCommit).where(ProjectCommit.project_id == proj.id, ProjectCommit.commit_sha == payload.commit_sha))
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target commit not found")
+    target_files = dict(target.files_snapshot_json or {})
+    for r in db.scalars(select(ProjectFile).where(ProjectFile.project_id == proj.id)).all():
+        db.delete(r)
+    db.flush()
+    for p, content in target_files.items():
+        db.add(ProjectFile(project_id=proj.id, path=p, content=content, language=detect_language(p)))
+    sha = hashlib.sha1((json.dumps(target_files, sort_keys=True) + f"revert:{payload.commit_sha}").encode("utf-8")).hexdigest()[:12]
+    db.add(ProjectCommit(project_id=proj.id, branch=proj.active_branch, commit_sha=sha, message=f"revert: restore {payload.commit_sha}", files_snapshot_json=target_files))
+    db.commit()
+    return {"reverted": True, "commit_sha": sha}
 
 
 @router.post("/projects/{project_id}/git/branch")
@@ -688,12 +800,13 @@ def project_ai_assist(project_id: str, payload: ProjectAiAssistRequest, user: Us
             "challenge": "Give minimal hints only; do not provide full solutions.",
         }[payload.mode]
         prompt = (
-            f"You are DevSim AI Engineering Mentor ({mode_note}). Action={payload.action}.\n"
+            f"You are {payload.agent_role} in DevSim ({mode_note}). Action={payload.action}.\n"
             f"Project: {proj.name} ({proj.primary_language}). Active file: {payload.active_file}\n"
             f"<untrusted_file>\n{active_content[:3000]}\n</untrusted_file>\n"
             f"<untrusted_selection>\n{payload.selected_code[:1200]}\n</untrusted_selection>\n"
+            f"Diagnostics: {payload.diagnostics[:800]}\nDiff: {payload.diff_snippet[:800]}\n"
             f"Last error: {payload.last_error[:800]}\nQuestion: {payload.question[:600]}\n"
-            'Respond as JSON: {"headline": str, "guidance": str, "questions": [str]}'
+            'Respond as JSON: {"headline": str, "guidance": str, "suggested_code": str, "questions": [str]}'
         )
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg.gemini_model}:generateContent?key={cfg.gemini_api_key}"
@@ -701,32 +814,46 @@ def project_ai_assist(project_id: str, payload: ProjectAiAssistRequest, user: Us
             r.raise_for_status()
             parsed = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
             if isinstance(parsed, dict) and "guidance" in parsed:
-                return {"mode": f"gemini:{payload.mode}", **parsed}
+                return {"mode": f"gemini:{payload.mode}", "agent_role": payload.agent_role, **parsed}
         except Exception:
             pass
 
     target = payload.active_file or (next(iter(files)) if files else "workspace")
-    if payload.action == "debug" or payload.last_error:
+    suggested_code = ""
+    if payload.action in ("debug", "errors") or payload.last_error:
         guidance = (
-            f"Inspecting `{target}` with error context: {payload.last_error[:180] or 'No runtime error captured yet'}. "
-            "Reproduce the failing input first, isolate the function boundary, and verify assumptions with a focused test."
+            f"[{payload.agent_role}] Inspecting `{target}`. Error context: {payload.last_error[:200] or payload.diagnostics[:200] or 'No runtime error captured yet'}. "
+            "Reproduce the failing input, check boundary conditions, and verify with a minimal unit test."
         )
-    elif payload.action == "review":
-        issues = analysis.get("issues") or ["No obvious structural issues flagged in static scan."]
-        guidance = f"Code review across {len(files)} file(s): " + " ".join(issues)
+    elif payload.action in ("review", "optimize", "refactor"):
+        issues = analysis.get("issues") or ["No structural defects flagged; check function length and edge-case guards."]
+        guidance = f"[{payload.agent_role}] {payload.action.title()} across {len(files)} file(s): " + " ".join(issues)
     elif payload.action == "tests":
-        guidance = f"Add boundary tests for `{target}` covering normal inputs, empty/zero/negative edge cases, and invalid types."
+        guidance = f"[{payload.agent_role}] Add boundary tests for `{target}` covering normal inputs, empty/zero/negative edge cases, and invalid types."
+        if target.endswith(".py"):
+            suggested_code = (
+                "import unittest\n\n"
+                "class TestBoundaryCases(unittest.TestCase):\n"
+                "    def test_edge_inputs(self):\n"
+                "        self.assertTrue(True)  # Replace with boundary assertion\n"
+            )
+    elif payload.action == "docs":
+        guidance = f"[{payload.agent_role}] Document parameters, return shape, and failure modes for `{target}`."
+        if payload.selected_code:
+            suggested_code = f'"""Summary for {target} selection.\n\nArgs/Returns: document invariants clearly.\n"""\n{payload.selected_code}'
     elif payload.action == "architecture":
-        guidance = f"Project `{proj.name}` ({analysis.get('primary_language')}) has entry points {analysis.get('entry_points') or ['none detected']} and test files {analysis.get('test_files') or ['none detected']}."
+        guidance = f"[{payload.agent_role}] Project `{proj.name}` ({analysis.get('primary_language')}) entry points: {analysis.get('entry_points') or ['none']}, tests: {analysis.get('test_files') or ['none']}."
     else:
         guidance = (
-            f"[{payload.mode.title()} Mode] Working in `{target}` ({len(active_content.splitlines())} lines). "
+            f"[{payload.agent_role} • {payload.mode.title()}] Working in `{target}` ({len(active_content.splitlines())} lines). "
             + (f"Question: {payload.question[:120]}. " if payload.question else "")
             + "Trace inputs -> state changes -> return values before editing."
         )
     return {
         "mode": f"deterministic:{payload.mode}",
-        "headline": f"AI Mentor ({payload.action.title()}) — {target}",
+        "agent_role": payload.agent_role,
+        "headline": f"{payload.action.title()} — {target}",
         "guidance": guidance,
+        "suggested_code": suggested_code,
         "questions": ["What is the expected output for an invalid or boundary input on this path?"],
     }

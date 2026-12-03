@@ -25,7 +25,10 @@ TemplateKind = Literal[
     "blank",
 ]
 AiAssistMode = Literal["learning", "developer", "challenge"]
-AiActionType = Literal["explain", "debug", "review", "tests", "architecture", "ask"]
+AiActionType = Literal[
+    "explain", "debug", "review", "tests", "optimize",
+    "errors", "docs", "refactor", "architecture", "ask",
+]
 
 
 class ProjectCreateRequest(BaseModel):
@@ -62,6 +65,25 @@ class ExecuteProjectRequest(BaseModel):
 
 class GitCommitRequest(BaseModel):
     message: str = Field(min_length=3, max_length=240)
+    paths: list[str] | None = None
+
+
+class GitPathActionRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=300)
+
+
+class GitRevertRequest(BaseModel):
+    commit_sha: str = Field(min_length=4, max_length=40)
+
+
+class ProjectReplaceRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=300)
+    replace: str = Field(default="", max_length=1000)
+    case_sensitive: bool = False
+    whole_word: bool = False
+    use_regex: bool = False
+    include_glob: str = Field(default="", max_length=120)
+    exclude_glob: str = Field(default="", max_length=120)
 
 
 class GitBranchRequest(BaseModel):
@@ -73,7 +95,7 @@ class WorkspaceSettingsPatch(BaseModel):
     tab_size: int | None = Field(default=None, ge=2, le=8)
     word_wrap: bool | None = None
     minimap: bool | None = None
-    theme: Literal["devsim-teal", "vs-dark", "vs"] | None = None
+    theme: Literal["devsim-dark", "devsim-light", "devsim-teal", "vs-dark", "vs", "hc-black"] | None = None
     auto_save: bool | None = None
     ai_mode: AiAssistMode | None = None
     open_tabs: list[str] | None = None
@@ -83,10 +105,13 @@ class WorkspaceSettingsPatch(BaseModel):
 class ProjectAiAssistRequest(BaseModel):
     action: AiActionType = "ask"
     mode: AiAssistMode = "learning"
+    agent_role: str = Field(default="ai_technical_mentor", max_length=48)
     active_file: str = Field(default="", max_length=300)
     selected_code: str = Field(default="", max_length=4000)
     question: str = Field(default="", max_length=1000)
     last_error: str = Field(default="", max_length=2000)
+    diagnostics: str = Field(default="", max_length=1500)
+    diff_snippet: str = Field(default="", max_length=2000)
 
 
 class ProjectFileOut(BaseModel):

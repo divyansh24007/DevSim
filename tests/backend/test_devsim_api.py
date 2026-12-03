@@ -455,3 +455,118 @@ def test_auth_lifecycle_verification_reset_onboarding_telemetry_backup_and_pages
     not_found_html = client.get("/does-not-exist-xyz", headers={"Accept": "text/html"})
     assert not_found_html.status_code == 404
     assert "404" in not_found_html.text
+
+
+def test_ide_replace_git_staging_discard_revert_and_ai_roles(client: TestClient):
+    stu_hdr = _auth_header(client, "student")
+    created = client.post(
+        "/api/v1/projects",
+        headers=stu_hdr,
+        json={"name": "IDE Test Project", "template": "python-api"},
+    )
+    assert created.status_code == 201
+    pid = created.json()["project"]["id"]
+
+    # Create two files for search/replace and partial git staging tests
+    assert client.post(
+        f"/api/v1/projects/{pid}/files",
+        headers=stu_hdr,
+        json={"path": "alpha.py", "content": "def greet():\n    return 'hello world'\n"},
+    ).status_code in (200, 201)
+    assert client.post(
+        f"/api/v1/projects/{pid}/files",
+        headers=stu_hdr,
+        json={"path": "beta.py", "content": "MSG = 'hello world'\n"},
+    ).status_code in (200, 201)
+
+    # Replace across project
+    rep = client.post(
+        f"/api/v1/projects/{pid}/replace",
+        headers=stu_hdr,
+        json={
+            "query": "hello",
+            "replace": "hi",
+            "case_sensitive": True,
+            "whole_word": True,
+            "use_regex": False,
+        },
+    )
+    assert rep.status_code == 200
+    rep_data = rep.json()
+    assert rep_data["replacements"] >= 2
+    assert "alpha.py" in rep_data["changed_files"]
+    assert "beta.py" in rep_data["changed_files"]
+
+    # Git status should list untracked files and head_files
+    git_status = client.get(f"/api/v1/projects/{pid}/git", headers=stu_hdr)
+    assert git_status.status_code == 200
+    gs = git_status.json()
+    assert "head_files" in gs
+    assert "alpha.py" in gs["untracked"]
+    assert "beta.py" in gs["untracked"]
+
+    # Partial staging: commit only alpha.py
+    commit1 = client.post(
+        f"/api/v1/projects/{pid}/git/commit",
+        headers=stu_hdr,
+        json={"message": "Add alpha only", "paths": ["alpha.py"]},
+    )
+    assert commit1.status_code == 201
+    sha1 = commit1.json()["commit_sha"]
+
+    git_after = client.get(f"/api/v1/projects/{pid}/git", headers=stu_hdr).json()
+    assert "alpha.py" in git_after["head_files"]
+    assert "alpha.py" not in git_after["untracked"]
+    assert "beta.py" in git_after["untracked"]
+
+    def _file_map():
+        detail = client.get(f"/api/v1/projects/{pid}", headers=stu_hdr).json()
+        return {f["path"]: f["content"] for f in detail["files"]}
+
+    # Modify alpha.py then discard it back to HEAD
+    assert client.post(
+        f"/api/v1/projects/{pid}/files",
+        headers=stu_hdr,
+        json={"path": "alpha.py", "content": "# corrupted\n"},
+    ).status_code == 200
+    disc = client.post(f"/api/v1/projects/{pid}/git/discard", headers=stu_hdr, json={"path": "alpha.py"})
+    assert disc.status_code == 200
+    assert "hi world" in _file_map()["alpha.py"]
+
+    # Discard untracked beta.py -> deletes it
+    disc_beta = client.post(f"/api/v1/projects/{pid}/git/discard", headers=stu_hdr, json={"path": "beta.py"})
+    assert disc_beta.status_code == 200
+    assert "beta.py" not in _file_map()
+
+    # Commit another change and test git revert
+    assert client.post(
+        f"/api/v1/projects/{pid}/files",
+        headers=stu_hdr,
+        json={"path": "alpha.py", "content": "def greet():\n    return 'v2'\n"},
+    ).status_code == 200
+    commit2 = client.post(
+        f"/api/v1/projects/{pid}/git/commit",
+        headers=stu_hdr,
+        json={"message": "Update alpha to v2", "paths": ["alpha.py"]},
+    )
+    assert commit2.status_code == 201
+    rev = client.post(f"/api/v1/projects/{pid}/git/revert", headers=stu_hdr, json={"commit_sha": sha1})
+    assert rev.status_code == 200
+    assert "hi world" in _file_map()["alpha.py"]
+
+    # AI assist with role + tests/docs actions
+    ai_res = client.post(
+        f"/api/v1/projects/{pid}/ai/assist",
+        headers=stu_hdr,
+        json={
+            "action": "tests",
+            "agent_role": "ai_qa_engineer",
+            "active_file": "alpha.py",
+        },
+    )
+    assert ai_res.status_code == 200
+    ai_data = ai_res.json()
+    assert ai_data["agent_role"] == "ai_qa_engineer"
+    assert isinstance(ai_data["guidance"], str) and len(ai_data["guidance"]) > 0
+    assert "unittest" in ai_data["suggested_code"]
+

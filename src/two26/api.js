@@ -74,6 +74,7 @@ window.DevSimApi = (function () {
       method: opts.method || "GET",
       headers,
       body: opts.body ? JSON.stringify(opts.body) : undefined,
+      signal: opts.signal,
     });
     if (res.status === 401 && !opts.skipAuth && !opts._retried) {
       await demoLogin(role, opts.track || "Backend");
@@ -248,9 +249,13 @@ window.DevSimApi = (function () {
     upsertProjectFile: (role, id, path, content) => request(`/projects/${id}/files`, { method: "POST", role, body: { path, content } }),
     renameProjectFile: (role, id, old_path, new_path) => request(`/projects/${id}/files/rename`, { method: "PATCH", role, body: { old_path, new_path } }),
     deleteProjectFile: (role, id, path) => request(`/projects/${id}/files?path=${encodeURIComponent(path)}`, { method: "DELETE", role }),
-    executeProject: (role, id, body) => request(`/projects/${id}/execute`, { method: "POST", role, body }),
+    executeProject: (role, id, body, signal) => request(`/projects/${id}/execute`, { method: "POST", role, body, signal }),
+    replaceInProject: (role, id, body) => request(`/projects/${id}/replace`, { method: "POST", role, body }),
     getProjectGit: (role, id) => request(`/projects/${id}/git`, { role }),
-    commitProjectGit: (role, id, message) => request(`/projects/${id}/git/commit`, { method: "POST", role, body: { message } }),
+    getCommitDetail: (role, id, sha) => request(`/projects/${id}/git/commits/${encodeURIComponent(sha)}`, { role }),
+    commitProjectGit: (role, id, message, paths = null) => request(`/projects/${id}/git/commit`, { method: "POST", role, body: paths ? { message, paths } : { message } }),
+    discardGitFile: (role, id, path) => request(`/projects/${id}/git/discard`, { method: "POST", role, body: { path } }),
+    revertGitCommit: (role, id, commit_sha) => request(`/projects/${id}/git/revert`, { method: "POST", role, body: { commit_sha } }),
     switchProjectBranch: (role, id, branch) => request(`/projects/${id}/git/branch`, { method: "POST", role, body: { branch } }),
     analyzeProject: (role, id) => request(`/projects/${id}/analyze`, { method: "POST", role }),
     evaluateProject: (role, id) => request(`/projects/${id}/evaluate`, { method: "POST", role }),
