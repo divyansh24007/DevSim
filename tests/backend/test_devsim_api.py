@@ -405,3 +405,53 @@ def test_codelab2_projects_sandbox_git_zip_security_and_isolation(client: TestCl
             # Starter code intentionally fails unittest until fixed
             fail_run = client.post(f"/api/v1/projects/{pid_lim}/execute", headers=stu_hdr, json={"command": "unittest"})
             assert fail_run.json()["exit_code"] != 0
+
+
+def test_auth_lifecycle_verification_reset_onboarding_telemetry_backup_and_pages(client: TestClient):
+    # Register, verify email, onboard, password reset, logout revocation
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": "fullflow@devsim.dev", "display_name": "Full Flow", "password": "Password123!"},
+    )
+    assert reg.status_code == 201
+    tok = reg.json()["access_token"]
+    hdr = {"Authorization": f"Bearer {tok}"}
+
+    vreq = client.post("/api/v1/auth/verify-email/request", headers=hdr)
+    assert vreq.status_code == 200
+    vtok = vreq.json()["verification_token"]
+    vconf = client.post("/api/v1/auth/verify-email/confirm", headers=hdr, json={"token": vtok})
+    assert vconf.status_code == 200
+    assert vconf.json()["email_verified"] is True
+
+    ob = client.post("/api/v1/onboarding/complete", headers=hdr, json={"selected_track": "Full-Stack", "goal": "Ship APIs"})
+    assert ob.status_code == 200
+    assert ob.json()["onboarding_completed"] is True
+
+    # Logout revokes JWT immediately
+    assert client.post("/api/v1/auth/logout", headers=hdr).status_code == 200
+    assert client.get("/api/v1/auth/me", headers=hdr).status_code == 401
+
+    # Password reset flow
+    pr_req = client.post("/api/v1/auth/password-reset/request", json={"email": "fullflow@devsim.dev"})
+    assert pr_req.status_code == 200
+    rtok = pr_req.json()["reset_token"]
+    assert client.post("/api/v1/auth/password-reset/confirm", json={"token": rtok, "new_password": "NewPassword456!"}).status_code == 200
+    assert client.post("/api/v1/auth/login", json={"email": "fullflow@devsim.dev", "password": "Password123!"}).status_code == 401
+    assert client.post("/api/v1/auth/login", json={"email": "fullflow@devsim.dev", "password": "NewPassword456!"}).status_code == 200
+
+    # Telemetry & Error tracking + Admin backup RBAC
+    assert client.post("/api/v1/telemetry/events", json={"event_name": "page_view", "path": "/"}).status_code == 201
+    assert client.post("/api/v1/telemetry/errors", json={"source": "frontend", "message": "Test error", "path": "/"}).status_code == 201
+    adm_hdr = _auth_header(client, "admin")
+    assert client.get("/api/v1/admin/backup", headers=_auth_header(client, "student")).status_code == 403
+    bkp = client.get("/api/v1/admin/backup", headers=adm_hdr)
+    assert bkp.status_code == 200
+    assert bkp.json()["counts"]["users"] >= 1
+
+    # Static pages + Custom 404 HTML
+    for route in ("/login", "/privacy", "/terms"):
+        assert client.get(route).status_code == 200
+    not_found_html = client.get("/does-not-exist-xyz", headers={"Accept": "text/html"})
+    assert not_found_html.status_code == 404
+    assert "404" in not_found_html.text

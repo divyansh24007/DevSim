@@ -33,6 +33,9 @@ class UserResponse(BaseModel):
     display_name: str
     role: str
     selected_track: str
+    email_verified: bool = False
+    onboarding_completed: bool = False
+    onboarding_goal: str = ""
 
 
 class TokenResponse(BaseModel):
@@ -206,3 +209,21 @@ class EmployerChallengeRequest(BaseModel):
     service_name: str = Field(min_length=2, max_length=80)
     priority: Literal["P0", "P1", "P2"] = "P1"
     acceptance_criteria: list[str] = Field(min_length=1, max_length=6)
+
+
+class PasswordResetRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=12, max_length=200)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class EmailVerifyConfirm(BaseModel):
+    token: str = Field(min_length=12, max_length=200)
+
+
+class OnboardingCompleteRequest(BaseModel):
+    selected_track: TrackType = "Backend"
+    goal: str = Field(default="Build engineering readiness", max_length=180)

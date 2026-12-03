@@ -7,13 +7,14 @@ import json
 import os
 import time
 from typing import Any
+import uuid
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from src.backend.core.config import Settings, get_settings
-from src.backend.db.models import User
+from src.backend.db.models import RevokedJwt, User
 from src.backend.db.session import get_db
 
 _bearer_scheme = HTTPBearer(auto_error=False)
@@ -54,7 +55,7 @@ def create_access_token(user_id: str, role: str, settings: Settings | None = Non
     header = _b64_encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
     payload = _b64_encode(
         json.dumps(
-            {"sub": user_id, "role": role, "iat": now, "exp": now + cfg.jwt_expire_minutes * 60},
+            {"sub": user_id, "role": role, "jti": uuid.uuid4().hex, "iat": now, "exp": now + cfg.jwt_expire_minutes * 60},
             separators=(",", ":"),
         ).encode()
     )
@@ -98,10 +99,26 @@ def get_current_user(
     if not creds or creds.scheme.lower() != "bearer":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     claims = decode_access_token(creds.credentials)
+    jti = claims.get("jti")
+    if jti and db.get(RevokedJwt, jti):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session signed out")
     user = db.get(User, claims.get("sub"))
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     return user
+
+
+def get_optional_user(
+    creds: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Resolve user when Bearer token is valid, otherwise return None."""
+    if not creds or creds.scheme.lower() != "bearer":
+        return None
+    try:
+        return get_current_user(creds, db)
+    except HTTPException:
+        return None
 
 
 def require_roles(*allowed_roles: str):

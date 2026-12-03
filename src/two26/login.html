@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — DevSim Engineering Readiness Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/two26/base.css" />
+  <style>
+    body { margin: 0; background: #8FB7A9; color: #0E0E0E; font-family: "Plus Jakarta Sans", sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+    .auth-nav { display: flex; justify-content: space-between; align-items: center; padding: 18px 28px; }
+    .auth-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: #0E0E0E; font-family: "Antonio", sans-serif; font-weight: 700; font-size: 24px; letter-spacing: 0.04em; }
+    .auth-back { text-decoration: none; color: #142522; font-weight: 600; font-size: 13.5px; padding: 8px 16px; border-radius: 999px; background: rgba(243,231,211,0.75); border: 1.5px solid #2E5E55; }
+    .auth-wrap { flex: 1; display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 28px; max-width: 1080px; width: 100%; margin: 12px auto 32px; padding: 0 24px; align-items: center; }
+    .auth-hero-title { font-family: "Antonio", sans-serif; font-size: clamp(44px, 6vw, 74px); line-height: 0.94; margin: 10px 0 14px; color: #0E0E0E; text-transform: uppercase; }
+    .auth-eyebrow { font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #142522; background: #F3E7D3; display: inline-block; padding: 5px 11px; border-radius: 999px; border: 1px solid #2E5E55; }
+    .auth-copy { font-size: 15.5px; line-height: 1.6; color: #142522; max-width: 460px; }
+    .auth-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .auth-pill { font-family: "JetBrains Mono", monospace; font-size: 11px; padding: 6px 12px; border-radius: 999px; background: #142522; color: #F3E7D3; }
+    .auth-card { background: #F3E7D3; border: 2px solid #0E0E0E; border-radius: 24px; padding: 26px; box-shadow: 0 18px 40px rgba(14, 14, 14, 0.14); }
+    .auth-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #e3d3b8; padding: 4px; border-radius: 999px; margin-bottom: 18px; }
+    .auth-tab { border: 0; background: transparent; padding: 8px 10px; border-radius: 999px; font-weight: 700; font-size: 12.5px; cursor: pointer; color: #2E5E55; }
+    .auth-tab.is-active { background: #142522; color: #F3E7D3; }
+    .auth-form { display: grid; gap: 12px; }
+    .auth-field { display: grid; gap: 4px; }
+    .auth-field label { font-size: 12px; font-weight: 700; color: #142522; }
+    .auth-input, .auth-select { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1.5px solid #2E5E55; background: #fff; color: #0E0E0E; font-size: 14px; font-family: inherit; }
+    .auth-input:focus, .auth-select:focus { outline: 2px solid #18795B; outline-offset: 1px; }
+    .auth-btn { width: 100%; padding: 12px 16px; border-radius: 999px; border: 0; background: #142522; color: #F3E7D3; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .auth-btn:disabled { opacity: 0.6; cursor: wait; }
+    .auth-btn-alt { width: 100%; padding: 10px 14px; border-radius: 999px; border: 1.5px solid #2E5E55; background: transparent; color: #142522; font-weight: 700; font-size: 13px; cursor: pointer; margin-top: 8px; }
+    .auth-alert { padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; margin-bottom: 12px; display: none; }
+    .auth-alert.is-err { display: block; background: #fde8e8; border: 1px solid #b42318; color: #7a1810; }
+    .auth-alert.is-ok { display: block; background: #e3f7ec; border: 1px solid #18795b; color: #0f4d39; }
+    .auth-foot { text-align: center; padding: 14px; font-size: 12px; color: #142522; }
+    .auth-foot a { color: #142522; font-weight: 700; }
+    .is-hidden { display: none; }
+    @media (max-width: 860px) { .auth-wrap { grid-template-columns: 1fr; padding: 0 16px; } .auth-nav { padding: 14px 16px; } }
+  </style>
+</head>
+<body>
+  <header class="auth-nav">
+    <a href="/" class="auth-brand">
+      <svg width="32" height="32" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <rect x="4" y="5" width="28" height="26" rx="6" fill="#142522" stroke="#142522" stroke-width="2" />
+        <path d="M11 14 L16 18 L11 22" stroke="#8FB7A9" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M19 22 H25" stroke="#F3E7D3" stroke-width="2.6" stroke-linecap="round" />
+      </svg>
+      <span>DEV SIM</span>
+    </a>
+    <a href="/" class="auth-back">← Back to Workspace</a>
+  </header>
+
+  <main class="auth-wrap">
+    <section>
+      <span class="auth-eyebrow">ENGINEERING READINESS WORKSPACE</span>
+      <h1 class="auth-hero-title">SIGN IN TO YOUR CODE LAB</h1>
+      <p class="auth-copy">
+        Persist your multi-language workspaces, Git commits, isolated test runs, verified email status, and readiness portfolio across sessions.
+      </p>
+      <div class="auth-pills">
+        <span class="auth-pill">PBKDF2 + JWT Auth</span>
+        <span class="auth-pill">Email Verification</span>
+        <span class="auth-pill">Password Reset</span>
+        <span class="auth-pill">Isolated Sandbox</span>
+      </div>
+    </section>
+
+    <section class="auth-card" aria-label="Authentication">
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab is-active" data-auth-tab="login">Sign In</button>
+        <button type="button" class="auth-tab" data-auth-tab="register">Register</button>
+        <button type="button" class="auth-tab" data-auth-tab="reset">Reset Password</button>
+      </div>
+
+      <div id="auth-alert" class="auth-alert" role="status" aria-live="polite"></div>
+
+      <form id="form-login" class="auth-form" novalidate>
+        <div class="auth-field">
+          <label for="login-email">Email</label>
+          <input id="login-email" class="auth-input" type="email" autocomplete="email" placeholder="you@university.edu" required />
+        </div>
+        <div class="auth-field">
+          <label for="login-pass">Password</label>
+          <input id="login-pass" class="auth-input" type="password" autocomplete="current-password" placeholder="Min 8 characters" required />
+        </div>
+        <button type="submit" id="login-submit" class="auth-btn">Sign In →</button>
+      </form>
+
+      <form id="form-register" class="auth-form is-hidden" novalidate>
+        <div class="auth-field">
+          <label for="reg-name">Full Name</label>
+          <input id="reg-name" class="auth-input" type="text" minlength="2" placeholder="Ada Lovelace" required />
+        </div>
+        <div class="auth-field">
+          <label for="reg-email">Email</label>
+          <input id="reg-email" class="auth-input" type="email" autocomplete="email" placeholder="ada@devsim.dev" required />
+        </div>
+        <div class="auth-field">
+          <label for="reg-pass">Password (min 8 chars)</label>
+          <input id="reg-pass" class="auth-input" type="password" minlength="8" autocomplete="new-password" placeholder="Create a strong password" required />
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="auth-field">
+            <label for="reg-role">Role</label>
+            <select id="reg-role" class="auth-select">
+              <option value="student">Student</option>
+              <option value="faculty">Faculty</option>
+              <option value="employer">Employer</option>
+            </select>
+          </div>
+          <div class="auth-field">
+            <label for="reg-track">Track</label>
+            <select id="reg-track" class="auth-select">
+              <option value="Backend">Backend</option>
+              <option value="Full-Stack">Full-Stack</option>
+              <option value="Frontend">Frontend</option>
+              <option value="AI/ML">AI/ML</option>
+              <option value="Data">Data</option>
+              <option value="DevOps">DevOps</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" id="reg-submit" class="auth-btn">Create Account →</button>
+      </form>
+
+      <div id="panel-reset" class="is-hidden">
+        <form id="form-reset-req" class="auth-form" style="margin-bottom:14px;" novalidate>
+          <div class="auth-field">
+            <label for="reset-email">Account Email</label>
+            <input id="reset-email" class="auth-input" type="email" placeholder="you@university.edu" required />
+          </div>
+          <button type="submit" id="reset-req-btn" class="auth-btn">Generate Reset Token</button>
+        </form>
+        <form id="form-reset-confirm" class="auth-form" novalidate>
+          <div class="auth-field">
+            <label for="reset-token">Reset Token</label>
+            <input id="reset-token" class="auth-input" type="text" placeholder="Paste reset token" required />
+          </div>
+          <div class="auth-field">
+            <label for="reset-new-pass">New Password (min 8 chars)</label>
+            <input id="reset-new-pass" class="auth-input" type="password" minlength="8" placeholder="New password" required />
+          </div>
+          <button type="submit" id="reset-confirm-btn" class="auth-btn">Update Password</button>
+        </form>
+      </div>
+
+      <button type="button" id="demo-guest-btn" class="auth-btn-alt">Continue with Demo Student Account</button>
+    </section>
+  </main>
+
+  <footer class="auth-foot">
+    By continuing you agree to DevSim's <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.
+  </footer>
+
+  <script src="/two26/api.js"></script>
+  <script>
+    (function () {
+      const alertBox = document.getElementById("auth-alert");
+      const showAlert = (msg, isErr) => {
+        alertBox.className = "auth-alert " + (isErr ? "is-err" : "is-ok");
+        alertBox.textContent = msg;
+      };
+      const tabs = document.querySelectorAll("[data-auth-tab]");
+      const forms = {
+        login: document.getElementById("form-login"),
+        register: document.getElementById("form-register"),
+        reset: document.getElementById("panel-reset"),
+      };
+      tabs.forEach((t) => t.addEventListener("click", () => {
+        tabs.forEach((x) => x.classList.remove("is-active"));
+        t.classList.add("is-active");
+        Object.keys(forms).forEach((k) => forms[k].classList.toggle("is-hidden", k !== t.dataset.authTab));
+        alertBox.className = "auth-alert";
+      }));
+
+      async function saveAndGo(authData) {
+        DevSimApi.setAuthSession(authData);
+        window.location.href = "/";
+      }
+
+      document.getElementById("form-login").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("login-email").value.trim();
+        const password = document.getElementById("login-pass").value;
+        if (!email.includes("@") || password.length < 1) {
+          showAlert("Enter a valid email and password.", true);
+          return;
+        }
+        const btn = document.getElementById("login-submit");
+        btn.disabled = true; btn.textContent = "Signing in...";
+        try {
+          await DevSimApi.ensureConnected();
+          const res = await DevSimApi.loginUser({ email, password });
+          await saveAndGo(res);
+        } catch (err) {
+          showAlert(err.message || "Sign in failed.", true);
+        } finally {
+          btn.disabled = false; btn.textContent = "Sign In →";
+        }
+      });
+
+      document.getElementById("form-register").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const display_name = document.getElementById("reg-name").value.trim();
+        const email = document.getElementById("reg-email").value.trim();
+        const password = document.getElementById("reg-pass").value;
+        const role = document.getElementById("reg-role").value;
+        const selected_track = document.getElementById("reg-track").value;
+        if (display_name.length < 2) { showAlert("Name must be at least 2 characters.", true); return; }
+        if (!email.includes("@") || !email.split("@")[1].includes(".")) { showAlert("Enter a valid email address.", true); return; }
+        if (password.length < 8) { showAlert("Password must be at least 8 characters.", true); return; }
+        const btn = document.getElementById("reg-submit");
+        btn.disabled = true; btn.textContent = "Creating account...";
+        try {
+          await DevSimApi.ensureConnected();
+          const res = await DevSimApi.registerUser({ display_name, email, password, role, selected_track });
+          await saveAndGo(res);
+        } catch (err) {
+          showAlert(err.message || "Registration failed.", true);
+        } finally {
+          btn.disabled = false; btn.textContent = "Create Account →";
+        }
+      });
+
+      document.getElementById("form-reset-req").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const email = document.getElementById("reset-email").value.trim();
+        if (!email.includes("@")) { showAlert("Enter a valid email.", true); return; }
+        const btn = document.getElementById("reset-req-btn");
+        btn.disabled = true; btn.textContent = "Generating...";
+        try {
+          await DevSimApi.ensureConnected();
+          const res = await DevSimApi.requestPasswordReset(email);
+          if (res.reset_token) {
+            document.getElementById("reset-token").value = res.reset_token;
+            showAlert("Reset token generated (preview mode) and pre-filled below. Set your new password.", false);
+          } else {
+            showAlert(res.message || "Check your email for reset instructions.", false);
+          }
+        } catch (err) {
+          showAlert(err.message, true);
+        } finally {
+          btn.disabled = false; btn.textContent = "Generate Reset Token";
+        }
+      });
+
+      document.getElementById("form-reset-confirm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const token = document.getElementById("reset-token").value.trim();
+        const new_password = document.getElementById("reset-new-pass").value;
+        if (token.length < 12 || new_password.length < 8) { showAlert("Provide the valid token and a password of at least 8 characters.", true); return; }
+        const btn = document.getElementById("reset-confirm-btn");
+        btn.disabled = true; btn.textContent = "Updating...";
+        try {
+          await DevSimApi.ensureConnected();
+          const res = await DevSimApi.confirmPasswordReset({ token, new_password });
+          showAlert(res.message || "Password updated. You can sign in now.", false);
+        } catch (err) {
+          showAlert(err.message, true);
+        } finally {
+          btn.disabled = false; btn.textContent = "Update Password";
+        }
+      });
+
+      document.getElementById("demo-guest-btn").addEventListener("click", async () => {
+        const btn = document.getElementById("demo-guest-btn");
+        btn.disabled = true; btn.textContent = "Starting demo session...";
+        try {
+          await DevSimApi.ensureConnected();
+          const res = await DevSimApi.switchPersona("student", "Backend");
+          await saveAndGo(res);
+        } catch (err) {
+          showAlert(err.message || "Demo sign in failed.", true);
+          btn.disabled = false; btn.textContent = "Continue with Demo Student Account";
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

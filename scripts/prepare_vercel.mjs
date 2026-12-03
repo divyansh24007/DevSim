@@ -10,5 +10,9 @@ if (existsSync(outDir)) {
 }
 mkdirSync(resolve(outDir, "two26"), { recursive: true });
 cpSync(srcDir, resolve(outDir, "two26"), { recursive: true });
-cpSync(resolve(srcDir, "index.html"), resolve(outDir, "index.html"));
+for (const page of ["index.html", "login.html", "404.html", "privacy.html", "terms.html"]) {
+  if (existsSync(resolve(srcDir, page))) {
+    cpSync(resolve(srcDir, page), resolve(outDir, page));
+  }
+}
 console.log("Prepared static CDN assets in public/ and public/two26/ cleanly.");

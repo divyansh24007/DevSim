@@ -75,6 +75,13 @@
     try {
       const sess = await DevSimApi.initSession(ws.personaRole, ws.selectedTrack);
       if (!sess.ok) { renderWorkspace(); return; }
+      ws.currentUser = sess.user || null;
+      ws.isRealUser = !!sess.isRealUser;
+      updateAuthNavUi();
+      DevSimApi.trackEvent("workspace_boot", { tab: ws.activeTab, role: ws.personaRole });
+      if (ws.isRealUser && ws.currentUser && !ws.currentUser.onboarding_completed) {
+        setTimeout(() => openOnboardingModal(), 250);
+      }
       ws.orgName = sess.sprint.organization;
       ws.sprintTitle = sess.sprint.sprint_title;
       ws.tickets = mapSprintTickets(sess.sprint.tickets);
@@ -192,6 +199,7 @@
             <select id="ws-track-select" class="ws-select" aria-label="Career track">
               ${DEVSIM_COMPANY.tracks.map((tr) => `<option value="${tr}" ${ws.selectedTrack === tr ? "selected" : ""}>Track: ${tr}</option>`).join("")}
             </select>
+            <button type="button" id="ws-account-btn" class="ws-btn" style="padding:5px 10px;font-size:11.5px;">${ws.currentUser ? `${escHtml(ws.currentUser.display_name)}${ws.currentUser.email_verified ? " ✓" : ""}` : "Account"}</button>
           </div>
         </div>
         <div class="ws-nav-bar">
@@ -291,6 +299,8 @@
     }));
     const resetBtn = document.getElementById("ws-reset-btn");
     if (resetBtn) resetBtn.addEventListener("click", () => openResetModal(resetBtn));
+    const acctBtn = document.getElementById("ws-account-btn");
+    if (acctBtn) acctBtn.addEventListener("click", () => openAccountModal(acctBtn));
     bindLabEditorEvents(root);
     bindSecondaryTabEvents(root);
     if (ws.activeTab === "ide" && window.DevSimCodeLab2) {
@@ -723,6 +733,113 @@
         setToast(`Published ${created.code} to Sprint Board.`);
       } catch (err) { setToast(err.message, true); }
       renderWorkspace();
+    });
+  }
+
+  function updateAuthNavUi() {
+    const lbl = document.getElementById("nav-auth-label");
+    const link = document.getElementById("nav-auth-link");
+    if (!lbl || !link) return;
+    if (ws.isRealUser && ws.currentUser) {
+      lbl.textContent = ws.currentUser.display_name.split(" ")[0];
+      link.onclick = (e) => { e.preventDefault(); openAccountModal(link); };
+    } else {
+      lbl.textContent = "Sign In";
+      link.onclick = null;
+    }
+  }
+
+  function openOnboardingModal() {
+    const role = (ws.currentUser && ws.currentUser.role) || ws.personaRole || "student";
+    window.openDevSimModal(`
+      <h3 id="work-modal-title" style="margin:0 0 8px;font-family:Antonio,sans-serif;font-size:28px;">WELCOME TO DEVSIM</h3>
+      <p style="font-size:13.5px;color:#4f4640;margin-bottom:12px;">Complete your 1-step onboarding to personalize your Code Lab track and readiness goals.</p>
+      <form id="ws-onboard-form" style="display:grid;gap:10px;">
+        <label style="font-size:12px;font-weight:700;">Engineering Track
+          <select id="ob-track" class="ws-select" style="width:100%;margin-top:4px;">
+            ${DEVSIM_COMPANY.tracks.map((tr) => `<option value="${tr}" ${ws.selectedTrack === tr ? "selected" : ""}>${tr}</option>`).join("")}
+          </select>
+        </label>
+        <label style="font-size:12px;font-weight:700;">Primary Goal
+          <input id="ob-goal" class="ws-input" style="width:100%;margin-top:4px;" value="${escHtml((ws.currentUser && ws.currentUser.onboarding_goal) || "Master debugging, testing, and clean PRs")}" required />
+        </label>
+        <button type="submit" class="ws-btn ws-btn-primary">Save &amp; Start Coding →</button>
+      </form>
+    `);
+    document.getElementById("ws-onboard-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const selected_track = document.getElementById("ob-track").value;
+      const goal = document.getElementById("ob-goal").value.trim();
+      const updated = await DevSimApi.completeOnboarding(role, { selected_track, goal });
+      ws.currentUser = updated;
+      ws.selectedTrack = selected_track;
+      window.closeDevSimModal(false);
+      setToast("Onboarding complete!");
+      renderWorkspace();
+    });
+  }
+
+  function openAccountModal(triggerEl) {
+    const u = ws.currentUser || { display_name: "Demo User", email: "learner@devsim.demo", role: ws.personaRole, selected_track: ws.selectedTrack, email_verified: false };
+    const role = u.role || ws.personaRole || "student";
+    window.openDevSimModal(`
+      <h3 id="work-modal-title" style="margin:0 0 8px;font-family:Antonio,sans-serif;font-size:28px;">ACCOUNT &amp; SECURITY</h3>
+      <p style="font-size:13.5px;color:#4f4640;margin:0 0 12px;">
+        <strong>${escHtml(u.display_name)}</strong> (${escHtml(u.email)})<br/>
+        Role: <span class="mono">${escHtml(role)}</span> • Track: <span class="mono">${escHtml(u.selected_track)}</span> •
+        Email: <strong style="color:${u.email_verified ? "#18795b" : "#b42318"};">${u.email_verified ? "Verified ✓" : "Unverified"}</strong>
+      </p>
+      ${!u.email_verified && DevSimApi.isOnline() ? `
+        <div style="padding:10px;border-radius:10px;background:#faf6ee;border:1px solid #dfd2bc;margin-bottom:12px;display:grid;gap:8px;">
+          <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;">
+            <span style="font-size:12px;font-weight:700;">Verify your email address</span>
+            <button type="button" id="acct-send-verify" class="ws-btn">Send Token</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <input id="acct-verify-tok" class="ws-input" style="flex:1;" placeholder="Paste verification token..." />
+            <button type="button" id="acct-confirm-verify" class="ws-btn ws-btn-primary">Verify</button>
+          </div>
+        </div>
+      ` : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+        <button type="button" id="acct-onboard-btn" class="ws-btn">Onboarding Setup</button>
+        <button type="button" id="acct-export-btn" class="ws-btn">Export My Data</button>
+        <a href="/login" class="ws-btn" style="text-decoration:none;">Switch / Sign In</a>
+        <button type="button" id="acct-logout-btn" class="ws-btn">Sign Out</button>
+        <button type="button" id="acct-delete-btn" class="ws-reset-btn">Delete Account</button>
+      </div>
+    `, triggerEl);
+    const sendV = document.getElementById("acct-send-verify");
+    if (sendV) sendV.addEventListener("click", async () => {
+      const res = await DevSimApi.requestEmailVerify(role);
+      if (res.verification_token) document.getElementById("acct-verify-tok").value = res.verification_token;
+      setToast("Verification token generated.");
+    });
+    const confV = document.getElementById("acct-confirm-verify");
+    if (confV) confV.addEventListener("click", async () => {
+      const tok = document.getElementById("acct-verify-tok").value.trim();
+      if (!tok) return;
+      try {
+        ws.currentUser = await DevSimApi.confirmEmailVerify(role, tok);
+        window.closeDevSimModal(false); setToast("Email verified!"); renderWorkspace();
+      } catch (err) { setToast(err.message, true); renderWorkspace(); }
+    });
+    document.getElementById("acct-onboard-btn").addEventListener("click", () => { window.closeDevSimModal(false); openOnboardingModal(); });
+    document.getElementById("acct-export-btn").addEventListener("click", async () => {
+      const data = await DevSimApi.exportMyData(role);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "devsim-export.json"; a.click();
+    });
+    document.getElementById("acct-logout-btn").addEventListener("click", async () => {
+      await DevSimApi.logoutUser(role);
+      window.location.href = "/login";
+    });
+    document.getElementById("acct-delete-btn").addEventListener("click", async () => {
+      if (!window.confirm("Permanently delete your account and all workspaces? This cannot be undone.")) return;
+      await DevSimApi.deleteMyAccount(role);
+      DevSimApi.clearAuthSession();
+      adapter.clear();
+      window.location.href = "/login";
     });
   }
 

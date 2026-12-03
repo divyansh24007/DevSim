@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — DevSim</title>
+  <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@700&family=JetBrains+Mono:wght@500&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { margin: 0; background: #F3E7D3; color: #0E0E0E; font-family: "Plus Jakarta Sans", sans-serif; line-height: 1.65; }
+    .wrap { max-width: 820px; margin: 0 auto; padding: 36px 22px 60px; }
+    .back { display: inline-block; margin-bottom: 18px; text-decoration: none; font-weight: 700; color: #142522; background: #8FB7A9; padding: 7px 14px; border-radius: 999px; font-size: 13px; }
+    h1 { font-family: "Antonio", sans-serif; font-size: 48px; margin: 0 0 8px; color: #142522; }
+    h2 { font-size: 19px; margin: 26px 0 8px; color: #142522; }
+    .mono { font-family: "JetBrains Mono", monospace; font-size: 12px; color: #2E5E55; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a href="/" class="back">← Back to DevSim</a>
+    <div class="mono">EFFECTIVE: DECEMBER 2026 • DEVSIM PLATFORM</div>
+    <h1>PRIVACY POLICY</h1>
+    <p>DevSim is an engineering readiness and Code Lab platform. This policy explains what data is collected, how it is protected, and how you control it.</p>
+    <h2>1. Account &amp; Profile Data</h2>
+    <p>When you register, we store your email address, display name, selected engineering track, and a salted PBKDF2-HMAC-SHA256 password hash. Plaintext passwords are never stored.</p>
+    <h2>2. Code Workspaces, Runs &amp; Portfolio</h2>
+    <p>Files you create or import, Git commits, sandbox execution outputs, and PR/Viva submissions are scoped strictly to your user ID and isolated from other accounts.</p>
+    <h2>3. First-Party Telemetry &amp; Error Tracking</h2>
+    <p>DevSim records lightweight first-party product events and client/server error logs to diagnose crashes and reliability issues. No third-party ad trackers are installed.</p>
+    <h2>4. Data Export &amp; Account Deletion</h2>
+    <p>You can export your structured account data at any time via <strong>Account → Export Data</strong> (<code>GET /api/v1/users/me/export</code>) or permanently delete your account and all owned projects via <strong>Account → Delete Account</strong> (<code>DELETE /api/v1/users/me</code>).</p>
+  </main>
+</body>
+</html>

@@ -6,13 +6,14 @@ from pathlib import Path
 from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.backend.api.v1 import api_router
 from src.backend.core.config import get_settings
-from src.backend.db.models import Base
+from src.backend.db.models import Base, ErrorEvent
 from src.backend.db.seed import seed_database
 from src.backend.db.session import SessionLocal, engine
 
@@ -78,6 +79,38 @@ def create_app() -> FastAPI:
         def serve_spa_index() -> FileResponse:
             """Serve the unified DevSim frontend at the backend origin."""
             return FileResponse(str(_TWO26_DIR / "index.html"))
+
+        @app.get("/login", include_in_schema=False)
+        def serve_login_page() -> FileResponse:
+            return FileResponse(str(_TWO26_DIR / "login.html"))
+
+        @app.get("/privacy", include_in_schema=False)
+        def serve_privacy_page() -> FileResponse:
+            return FileResponse(str(_TWO26_DIR / "privacy.html"))
+
+        @app.get("/terms", include_in_schema=False)
+        def serve_terms_page() -> FileResponse:
+            return FileResponse(str(_TWO26_DIR / "terms.html"))
+
+    @app.exception_handler(StarletteHTTPException)
+    async def custom_http_exception_handler(request: Request, exc: StarletteHTTPException):
+        if exc.status_code == 404 and not request.url.path.startswith("/api/") and "text/html" in request.headers.get("accept", ""):
+            page_404 = _TWO26_DIR / "404.html"
+            if page_404.is_file():
+                return FileResponse(str(page_404), status_code=404)
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception):
+        db = SessionLocal()
+        try:
+            db.add(ErrorEvent(source="backend", message=str(exc)[:500], path=request.url.path[:200]))
+            db.commit()
+        except Exception:
+            pass
+        finally:
+            db.close()
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
     return app
 

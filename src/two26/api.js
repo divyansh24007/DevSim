@@ -2,6 +2,7 @@
 
 window.DevSimApi = (function () {
   const SESSION_KEY = "devsim_api_persona_v1";
+  const AUTH_SESSION_KEY = "devsim_auth_session_v1";
   let activeBaseUrl = "";
   let online = false;
   const tokensByRole = {};
@@ -133,12 +134,74 @@ window.DevSimApi = (function () {
     }
   }
 
+  function getAuthSession() {
+    try {
+      const raw = window.localStorage.getItem(AUTH_SESSION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+
+  function setAuthSession(authData) {
+    if (!authData || !authData.access_token) return;
+    try { window.localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(authData)); } catch { /* ignore */ }
+    const role = (authData.user && authData.user.role) || "student";
+    tokensByRole[role] = authData.access_token;
+  }
+
+  function clearAuthSession() {
+    try { window.localStorage.removeItem(AUTH_SESSION_KEY); } catch { /* ignore */ }
+    Object.keys(tokensByRole).forEach((k) => delete tokensByRole[k]);
+  }
+
+  async function ensureConnected() {
+    if (online && activeBaseUrl) return true;
+    const ok = await detectBackend();
+    if (!ok) throw new Error("Backend is currently unreachable.");
+    return true;
+  }
+
   async function initSession(role = "student", track = "Backend") {
     const reachable = await detectBackend();
     if (!reachable) return { ok: false, online: false };
-    const auth = await demoLogin(role, track);
-    const sprint = await request("/sprints/current", { role, track });
-    return { ok: true, online: true, baseUrl: activeBaseUrl, user: auth.user, sprint };
+    const saved = getAuthSession();
+    let user = null;
+    if (saved && saved.access_token) {
+      const savedRole = (saved.user && saved.user.role) || role;
+      tokensByRole[savedRole] = saved.access_token;
+      try {
+        user = await request("/auth/me", { role: savedRole });
+        setAuthSession({ access_token: saved.access_token, user });
+      } catch {
+        clearAuthSession();
+      }
+    }
+    if (!user) {
+      const auth = await demoLogin(role, track);
+      user = auth.user;
+    }
+    const sprint = await request("/sprints/current", { role: user.role || role, track: user.selected_track || track });
+    return { ok: true, online: true, baseUrl: activeBaseUrl, user, sprint, isRealUser: Boolean(getAuthSession()) };
+  }
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("error", (ev) => {
+      if (online && activeBaseUrl && ev && ev.message) {
+        fetch(`${activeBaseUrl}/telemetry/errors`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: "frontend", message: String(ev.message).slice(0, 480), path: window.location.pathname }),
+        }).catch(() => {});
+      }
+    });
+    window.addEventListener("unhandledrejection", (ev) => {
+      if (online && activeBaseUrl && ev && ev.reason) {
+        fetch(`${activeBaseUrl}/telemetry/errors`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: "frontend", message: String(ev.reason.message || ev.reason).slice(0, 480), path: window.location.pathname }),
+        }).catch(() => {});
+      }
+    });
   }
 
   return {
@@ -192,5 +255,23 @@ window.DevSimApi = (function () {
     analyzeProject: (role, id) => request(`/projects/${id}/analyze`, { method: "POST", role }),
     evaluateProject: (role, id) => request(`/projects/${id}/evaluate`, { method: "POST", role }),
     assistProjectAi: (role, id, body) => request(`/projects/${id}/ai/assist`, { method: "POST", role, body }),
+    ensureConnected,
+    getAuthSession,
+    setAuthSession,
+    clearAuthSession,
+    registerUser: (body) => request("/auth/register", { method: "POST", skipAuth: true, body }),
+    loginUser: (body) => request("/auth/login", { method: "POST", skipAuth: true, body }),
+    logoutUser: async (role) => { try { await request("/auth/logout", { method: "POST", role }); } finally { clearAuthSession(); } },
+    requestEmailVerify: (role) => request("/auth/verify-email/request", { method: "POST", role }),
+    confirmEmailVerify: (role, token) => request("/auth/verify-email/confirm", { method: "POST", role, body: { token } }),
+    requestPasswordReset: (email) => request("/auth/password-reset/request", { method: "POST", skipAuth: true, body: { email } }),
+    confirmPasswordReset: (body) => request("/auth/password-reset/confirm", { method: "POST", skipAuth: true, body }),
+    completeOnboarding: (role, body) => request("/onboarding/complete", { method: "POST", role, body }),
+    exportMyData: (role) => request("/users/me/export", { role }),
+    deleteMyAccount: (role) => request("/users/me", { method: "DELETE", role }),
+    trackEvent: (event_name, meta = {}) => {
+      if (!online || !activeBaseUrl) return;
+      request("/telemetry/events", { method: "POST", skipAuth: true, body: { event_name, path: window.location.pathname, meta } }).catch(() => {});
+    },
   };
 })();
